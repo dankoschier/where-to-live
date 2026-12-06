@@ -5,6 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { rampExpression, reducedMotion, theme, type MapTheme } from "./theme";
 import { el } from "./dom";
+import { PHONE, SIDE } from "./sheet";
 import { rankPosition } from "./scoring";
 import type { Scored, Station, TransportMode } from "./types";
 
@@ -75,6 +76,8 @@ export class MapView {
   private spot: { id: number | null; amount: number } = { id: null, amount: 0 };
   private tweens = new Map<string, number>();
   private pin: Marker | null = null;
+  // phones: how much of the screen the bottom sheet covers, so the camera frames things above it
+  private bottomInset = 0;
   private focusedSchool: string | null = null;
 
   constructor(
@@ -83,15 +86,17 @@ export class MapView {
     private handlers: MapHandlers,
   ) {
     this.theme = theme();
-    // keep London clear of the panel: beside it on desktop, above the bottom sheet on phones
-    const narrow = window.innerWidth < 800;
+    // keep London clear of the panel: beside it on desktop, between the legend and the bottom sheet on phones
+    const narrow = PHONE.matches;
     this.map = new MlMap({
       container,
       style: this.theme.style,
       bounds: [-0.42, 51.36, 0.2, 51.62],
       fitBoundsOptions: {
-        padding: narrow
-          ? { left: 10, right: 10, top: 10, bottom: Math.round(window.innerHeight * 0.42) + 10 }
+        padding: SIDE.matches
+          ? { left: Math.min(380, window.innerWidth * 0.46) + 8, right: 8, top: 8, bottom: 8 }
+          : narrow
+          ? { left: 8, right: 8, top: 64, bottom: 150 }
           : { left: 410, right: 40, top: 40, bottom: 40 },
       },
       attributionControl: false,
@@ -451,6 +456,10 @@ export class MapView {
     if (this.map.getLayer("lines")) this.map.setLayoutProperty("lines", "visibility", on ? "visible" : "none");
   }
 
+  setBottomInset(px: number) {
+    this.bottomInset = px;
+  }
+
   /** A labelled pin for a searched place, school or postcode. */
   showPin(lon: number, lat: number, label: string) {
     this.clearPin();
@@ -466,7 +475,10 @@ export class MapView {
   /** Frame a searched point, together with the walking catchment it falls in (if any). */
   flyToPlace(lon: number, lat: number, station: Station | null) {
     if (station) return this.flyToStation(station, [lon, lat]);
-    this.map.easeTo({ center: [lon, lat], zoom: 14, duration: reducedMotion() ? 0 : 900 });
+    // on phones, shift the point up into the part of the map the sheet doesn't cover
+    const side = document.getElementById("panel")?.offsetWidth ?? 0;
+    const offset: [number, number] = SIDE.matches ? [side / 2, 20] : PHONE.matches ? [0, -this.bottomInset / 2 + 40] : [0, 0];
+    this.map.easeTo({ center: [lon, lat], zoom: 14, offset, duration: reducedMotion() ? 0 : 900 });
   }
 
   flyToStation(station: Station, include?: [number, number]) {
@@ -479,10 +491,14 @@ export class MapView {
     };
     if (f) walk((f.geometry as GeoJSON.Polygon | GeoJSON.MultiPolygon).coordinates);
     else bounds.extend([station.lon, station.lat]);
-    const narrow = window.innerWidth < 800;
+    const viewH = this.map.getContainer().clientHeight;
     this.map.fitBounds(bounds, {
-      // bottom padding keeps the walk clear of the legend card
-      padding: narrow ? 40 : { left: 430, right: 450, top: 60, bottom: 220 },
+      // desktop: clear of the panel, the card and the legend; phones: between the legend and the sheet
+      padding: SIDE.matches
+        ? { left: (document.getElementById("panel")?.offsetWidth ?? 0) + 24, right: 24, top: 72, bottom: 24 }
+        : PHONE.matches
+        ? { left: 24, right: 24, top: 112, bottom: Math.min(this.bottomInset + 24, viewH - 240) }
+        : { left: 430, right: 450, top: 60, bottom: 220 },
       maxZoom: 15,
       duration: reducedMotion() ? 0 : 900,
     });

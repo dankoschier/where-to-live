@@ -1,5 +1,6 @@
 import { el } from "./dom";
 import { infoButton } from "./info";
+import { PHONE } from "./sheet";
 import { METRICS, fmtPrice } from "./metrics";
 import { PALETTES, currentMode, rampColour, rampGradient, textOn, type PaletteId } from "./theme";
 import { TRANSPORT_MODES, type CommuteMode, type Meta, type MetricKey, type PriceType, type Scored, type State, type Station, type TransportMode } from "./types";
@@ -178,7 +179,10 @@ export class Panel {
             "Each factor becomes a percentile: where the station ranks among all stations, 100 being the best. A station's score is the average of its percentiles, weighted by your bars. Factors with no data for a station are left out of its average.",
           ),
         ),
-        el("p", { class: "hint", text: "Taller bars count for more. Click the top bar again to switch a factor off." }),
+        el("p", {
+          class: "hint",
+          text: `Taller bars count for more. ${window.matchMedia("(hover: hover)").matches ? "Click" : "Tap"} the top bar again to switch a factor off.`,
+        }),
         weights,
       ),
       el(
@@ -239,6 +243,12 @@ export class Panel {
       this.legendNote,
       this.palettePicker(),
     );
+    // phones show a compact legend; a tap opens the note and the colour choices
+    this.legend.addEventListener("click", (e) => {
+      if (!PHONE.matches || (e.target instanceof Element && e.target.closest(".palettes button, .info"))) return;
+      const open = this.legend.classList.toggle("expanded");
+      this.legend.setAttribute("aria-expanded", String(open));
+    });
     this.setRamp(ramp);
   }
 

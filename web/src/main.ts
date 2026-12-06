@@ -4,6 +4,7 @@ import { Detail, lineName } from "./detail";
 import { el } from "./dom";
 import { CatchmentIndex } from "./geo";
 import { initInfoTips } from "./info";
+import { PHONE, Sheet } from "./sheet";
 import { MapView } from "./map";
 import { METRICS, ordinal } from "./metrics";
 import { MODE_INFO, Panel } from "./panel";
@@ -78,6 +79,8 @@ async function main() {
   let schoolFromStation: number | null = null;
 
   const tooltip = document.getElementById("tooltip")!;
+  // touch screens fire a fake hover on every tap; there the tap selects instead of showing a tooltip
+  const canHover = window.matchMedia("(hover: hover)");
   const detailRoot = document.getElementById("detail")!;
   const detail = new Detail(detailRoot, meta, lineColours, schools, () => select(null), (urn) => openSchoolCard(urn));
 
@@ -86,7 +89,7 @@ async function main() {
     { stations: stationsFc, catchments, lines, schools: schoolsFc },
     {
       onHover(ids, point) {
-        if (!ids.length || !point) {
+        if (!ids.length || !point || !canHover.matches) {
           tooltip.hidden = true;
           return;
         }
@@ -111,7 +114,7 @@ async function main() {
         showTooltip(children, point);
       },
       onHoverSchool(props, point) {
-        if (!props || !point) {
+        if (!props || !point || !canHover.matches) {
           tooltip.hidden = true;
           return;
         }
@@ -146,6 +149,7 @@ async function main() {
       if (state.selected != null && !scoredById.get(state.selected)!.shown) select(null);
     },
     onPick(id) {
+      panelSheet.set("peek");
       select(id);
       mapView.flyToStation(byId.get(id)!);
     },
@@ -202,6 +206,7 @@ async function main() {
             return { id: sc.id, name: byId.get(sc.id)!.name, score: sw.text, colour: sw.colour, ink: sw.ink };
           });
         const from = schoolFromStation != null ? byId.get(schoolFromStation) : undefined;
+        const wasHidden = detailRoot.hidden !== false;
         renderSchool(detailRoot, urn, s, {
           theme: theme(),
           back: from
@@ -227,6 +232,7 @@ async function main() {
           ks4Year: d.ks4_year,
           walkMinutes: meta.walk_minutes,
         });
+        afterDetailRender(wasHidden);
         if (scrollTop) detailRoot.scrollTop = 0;
       })
       .catch((err) => {
@@ -242,10 +248,23 @@ async function main() {
     if (scrollTop) detailRoot.scrollTop = 0;
     if (state.selected == null) {
       detail.hide();
+      // the panel sheet is what covers the map again
+      mapView.setBottomInset(PHONE.matches ? panelRoot.getBoundingClientRect().height : 0);
       return;
     }
     const sc = scoredById.get(state.selected)!;
+    const wasHidden = detailRoot.hidden !== false;
     detail.show(byId.get(state.selected)!, sc, ranked(), state, theme(), mapView.rampPosition(sc.score));
+    afterDetailRender(wasHidden);
+  }
+
+  /** Phones: the card is a bottom sheet; a freshly opened one rises to half height over the panel. */
+  function afterDetailRender(wasHidden: boolean) {
+    detailSheet.attach();
+    if (wasHidden && PHONE.matches) {
+      panelSheet.set("peek");
+      detailSheet.set("half");
+    }
   }
 
   let hashTimer: number | undefined;
@@ -304,6 +323,7 @@ async function main() {
       };
     },
     onPick(item) {
+      panelSheet.set("peek");
       if (item.stationId != null && !scoredById.get(item.stationId)!.shown) {
         // its network is off: show where it is, without selecting it
         mapView.showPin(item.lon, item.lat, item.name);
@@ -329,6 +349,24 @@ async function main() {
     },
   });
   document.querySelector("#panel .panel-head")!.after(search.root);
+
+  // phones: the panel and the station/school card become bottom sheets over the map
+  const panelRoot = document.getElementById("panel")!;
+  const panelSheet = new Sheet(panelRoot, {
+    label: "panel",
+    peekTo: () => panelRoot.querySelector(".search"),
+    onChange: (h) => detailRoot.hidden && mapView.setBottomInset(h),
+  });
+  const detailSheet = new Sheet(detailRoot, {
+    label: "details",
+    peekTo: () => detailRoot.querySelector(".verdict, .facts"),
+    onChange: (h) => !detailRoot.hidden && mapView.setBottomInset(h),
+  });
+  panelSheet.attach();
+  // typing a search needs room for the results
+  panelRoot.addEventListener("focusin", (e) => {
+    if (PHONE.matches && e.target instanceof HTMLElement && e.target.matches(".search-input")) panelSheet.set("full");
+  });
 
   mapView.setModes(state.modes);
   recompute();
