@@ -7,14 +7,14 @@ An interactive map of everywhere within a 15-minute walk of London's 389 Tube, O
 ```bash
 brew install uv           # Python env manager (the pipeline pins Python 3.12)
 cd web && npm install && cd ..
-make data                 # downloads open data and builds web/public/data (cached after the first run)
+make data                 # London: downloads open data and builds web/public/data/london (cached after the first run)
 make dev                  # http://localhost:5173
 ```
 
 Optional: `export TFL_APP_KEY=...` (free from api-portal.tfl.gov.uk) before `make data` for faster commute queries.
 
-Commute destinations: `config.yaml` only holds neutral names ("Office A", "Office B"). Put the real locations in a
-`config.local.yaml` next to it, which is gitignored and merged over `config.yaml`:
+Commute destinations: `pipeline/cities/london/config.yaml` only holds neutral names ("Office A", "Office B"). Put the
+real locations in a `config.local.yaml` next to it, which is gitignored and merged over `config.yaml`:
 
 ```yaml
 destinations:
@@ -26,40 +26,62 @@ destinations:
 
 The site is static, so GitHub Pages hosts it. `.github/workflows/pages.yml` runs the web tests, builds `web/` and
 deploys `web/dist` on every push to `main`. The data pipeline doesn't run in CI: the generated files in
-`web/public/data` are committed. To refresh the data, run `make data` locally, commit `web/public/data` and push.
+`web/public/data/<city>/` are committed. To refresh the data, run `make data CITY=<city>` locally, commit that folder and push.
 
 ## How it works
 
-**Pipeline** (`pipeline/lhm`, run with `make data`). Each step caches its output in `data/interim`.
+### Framework and cities
+
+The app is a small framework with one folder per city:
+
+| Part | Shared core | Per city |
+|---|---|---|
+| Pipeline | `pipeline/homemap/`: config and paths, OSM extract, walking catchments, export, search, checks, green space, amenities | `pipeline/cities/<city>/`: `config.yaml` (steps, CRS, boundary, settings), city-only steps and metrics |
+| Web | `web/src/core/`: map, panel, cards, scoring, URL state, search, phone sheets, palettes | `web/src/cities/<city>/`: a `CityConfig` (factors, options, limits, toggles, wording, plugins) and the page entry |
+| Data | | `data/<city>/{raw,interim}` (gitignored), `web/public/data/<city>/` (published) |
+
+- `make data CITY=<city>` runs the steps listed in that city's config. Use `make step CITY=<city> S=<module>` for one step,
+  and `make check CITY=<city>` to check the output.
+- Every city publishes `areas.geojson` (one polygon per area, with `id`, `name`, `lon`/`lat`, tags and every metric
+  column), `meta.json` and `search.json`, plus any extra files its config uses (London: `lines.geojson`, `schools.geojson`,
+  `school_details.json`).
+- The web app is one page per city: `index.html` is London (so its address never changes); other cities get their own
+  folder, for example `rio/index.html`, and are added to the build in `web/vite.config.ts`.
+- `web/src/core/city.ts` documents the `CityConfig` contract. London's config, in `web/src/cities/london/config.ts`, is
+  the full example.
+
+**London pipeline** (`pipeline/cities/london/config.yaml` lists the steps). Each step caches its output in `data/london/interim`.
 
 | Step | What it does |
 |---|---|
-| `stations` | Fetches stations from the TfL API. It merges interchanges (hub code, or same name within 250 m) and keeps those inside Greater London. |
-| `osm` | Reads the Geofabrik Greater London extract. It produces the walking network (same rules as OSMnx `walk`), public green space and amenities. |
-| `catchments` | Runs a multi-source Dijkstra search from the station point and its entrances, 15 min × 80 m/min = 1.2 km along streets. The reached streets (partial edges included) are buffered by 40 m, merged and simplified. |
-| `metrics.*` | Computes the per-catchment metrics below. |
-| `export` | Writes GeoJSON and JSON to `web/public/data`. |
-| `search` | Builds the search index: OpenStreetMap place names, postcode districts and sectors (Code-Point Open) and all London state schools. Also writes `school_details.json` (`lhm.school_details`): per-school facts, Ofsted grades and GCSE results for the school cards. |
-| `check` | Sanity checks: catchment sizes, missing values, best and worst stations per metric. |
+| `cities.london.stations` | Fetches stations from the TfL API. It merges interchanges (hub code, or same name within 250 m) and keeps those inside Greater London. |
+| `homemap.osm` | Reads the city's Geofabrik extract. It produces the walking network (same rules as OSMnx `walk`), public green space and amenities. |
+| `homemap.catchments` | Runs a multi-source Dijkstra search from the station point and its entrances, 15 min × 80 m/min = 1.2 km along streets. The reached streets (partial edges included) are buffered by 40 m, merged and simplified. |
+| `cities.london.metrics.*`, `homemap.metrics.amenities` | Compute the per-catchment metrics below. |
+| `homemap.export` | Writes `areas.geojson` and `meta.json` to `web/public/data/london`. |
+| `cities.london.extras` | Writes the rail lines and the schools layer. |
+| `homemap.search` | Builds the search index: OpenStreetMap place names, plus London's postcode districts and sectors (Code-Point Open) and all state schools. |
+| `cities.london.school_details` | Writes `school_details.json`: per-school facts, Ofsted grades and GCSE results for the school cards. |
+| `homemap.check` (`make check`) | Sanity checks: catchment sizes, missing values, best and worst stations per metric. |
 
 | Metric | Source | Value |
 |---|---|---|
-| Safety | data.police.uk, last 12 months (Met + City) | Crimes per km² per year, weighted by type (`config.yaml`) |
+| Safety | data.police.uk, last 12 months (Met + City) | Crimes per km² per year, weighted by type (London config) |
 | Primary schools | GIAS + Ofsted management information | Pupil-weighted Ofsted score (1–5). Report cards and older grades are put on one scale. |
 | Secondary schools | GIAS + DfE KS4 performance | Pupil-weighted Attainment 8. Progress 8 isn't published for 2024/25 or 2025/26. |
 | Affordability | HM Land Registry Price Paid (24 months) + OS Code-Point Open | Median price for flats, houses or all sales |
 | Green space | OpenStreetMap | Share of the catchment that is public parks, commons, woods and heath |
 | Air quality | GLA LAEI 2022 (20 m grid) | Mean annual NO₂ |
 | Amenities | OpenStreetMap | log(1 + weighted count of cafés, restaurants, pubs, supermarkets, gyms, pharmacies, GPs) |
-| Commute | TfL Journey Planner | Public transport or walking (no cycling or driving), arriving 09:00 on a weekday at each destination in `config.yaml`. The fastest journey wins, so a short walk counts when it's quicker. |
-| City centre | TfL Journey Planner | Public transport or walking to Charing Cross (`centre` in `config.yaml`), weekday off-peak, arriving 13:00 |
+| Commute | TfL Journey Planner | Public transport or walking (no cycling or driving), arriving 09:00 on a weekday at each destination in the London config. The fastest journey wins, so a short walk counts when it's quicker. |
+| City centre | TfL Journey Planner | Public transport or walking to Charing Cross (`centre` in the London config), weekday off-peak, arriving 13:00 |
 | London character | VOA council tax stock of properties (build period per LSOA, ONS boundaries); planning.data.gov.uk conservation areas; OpenStreetMap brand tags | How established rather than newly built: half from the age of the homes (share built before 1945 for, since 2000 against, area-weighted from LSOAs), a quarter from the share of the walk in conservation areas, a quarter from the share of independent cafés, restaurants, pubs and bars. Each part is a percentile across stations. |
 
 If a catchment has fewer than 2 rated schools, the school metrics use the nearest 3 within 2 km.
 
 **Web app** (`web/`): Vite, TypeScript and MapLibre GL on the OpenFreeMap basemap. No server and no API keys.
 
-**Scoring** (`web/src/scoring.ts`):
+**Scoring** (`web/src/core/scoring.ts`):
 - Each metric is converted to a percentile rank across stations, flipped where lower is better.
 - The score is the weighted mean of those percentiles.
 - Colours follow rank among the stations in play, so each colour covers about the same number of stations. Four palettes are available from the legend.
@@ -70,9 +92,9 @@ If a catchment has fewer than 2 rated schools, the school metrics use the neares
 
 Every factor has an “i” next to it in the app with a short note on how it's worked out.
 
-**Search** (`web/src/fuzzy.ts`, `web/src/search.ts`): fuzzy matching over stations, areas, schools and postcodes, tolerant of typos and half-typed words. Picking a place drops a pin and selects the best station within walking distance. Press `/` to jump to the search box.
+**Search** (`web/src/core/fuzzy.ts`, `web/src/core/search.ts`): fuzzy matching over stations, areas, schools and postcodes, tolerant of typos and half-typed words. Picking a place drops a pin and selects the best station within walking distance. Press `/` to jump to the search box.
 
-**School cards** (`web/src/school.ts`): click a school dot on the map, a school in a station's card, or a school in search. The card shows the latest Ofsted grades (report card or older graded inspection), GCSE results against the London average, size, the stations within walking distance, and links to the school's Ofsted reports, its GOV.UK profile and its website. The details file is loaded the first time a school is opened.
+**School cards** (`web/src/cities/london/schools.ts`, `poi.ts`): click a school dot on the map, a school in a station's card, or a school in search. The card shows the latest Ofsted grades (report card or older graded inspection), GCSE results against the London average, size, the stations within walking distance, and links to the school's Ofsted reports, its GOV.UK profile and its website. The details file is loaded the first time a school is opened.
 
 ## Caveats
 

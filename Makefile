@@ -1,39 +1,20 @@
-PY := cd pipeline && uv run python -m
+# Which city to build (pipeline/cities/<city>/config.yaml)
+CITY ?= london
+PY := cd pipeline && HOMEMAP_CITY=$(CITY) uv run python -m
 
-.PHONY: data stations osm catchments metrics export search check test dev build
+.PHONY: data step check test dev build
 
-## Full data build (cached downloads make reruns fast)
-data: stations osm catchments metrics export search
+## Full data build for CITY: runs the steps listed in its config (cached downloads make reruns fast)
+data:
+	$(PY) homemap.run --city $(CITY)
 
-stations:
-	$(PY) lhm.stations
-
-osm:
-	$(PY) lhm.osm
-
-catchments:
-	$(PY) lhm.catchments
-
-metrics:
-	$(PY) lhm.metrics.crime
-	$(PY) lhm.metrics.housing
-	$(PY) lhm.metrics.schools
-	$(PY) lhm.metrics.environment
-	$(PY) lhm.metrics.amenities
-	$(PY) lhm.metrics.character
-	$(PY) lhm.metrics.commute
-
-export:
-	$(PY) lhm.export
-
-## Place, postcode and school names for the search box
-search:
-	$(PY) lhm.search
-	$(PY) lhm.school_details
+## One step, e.g. make step S=cities.london.metrics.crime
+step:
+	$(PY) $(S)
 
 ## Sanity checks on the generated data
 check:
-	$(PY) lhm.check
+	$(PY) homemap.check
 
 test:
 	cd pipeline && uv run pytest -q

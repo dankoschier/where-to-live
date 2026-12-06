@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1b1924" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Where should we live in Rio?</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%233e4ea5'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%2300b0a2'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23fff' stroke='%231b1530' stroke-width='2'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="map" aria-label="Map of station walking catchments"></div>
+    <aside id="panel" class="card" aria-label="Priorities and best matches"></aside>
+    <div id="legend" class="legend card" aria-live="polite"></div>
+    <section id="detail" class="card" hidden aria-live="polite"></section>
+    <div id="tooltip" class="tooltip" hidden role="tooltip"></div>
+    <script type="module" src="/src/cities/rio/main.ts"></script>
+  </body>
+</html>

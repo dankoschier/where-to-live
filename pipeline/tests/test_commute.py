@@ -1,4 +1,4 @@
-from lhm.metrics.commute import best_journey
+from cities.london.metrics.commute import best_journey
 
 
 def leg(mode: str, name: str | None = None) -> dict:

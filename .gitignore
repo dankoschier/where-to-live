@@ -1,5 +1,5 @@
-data/raw/
-data/interim/
+# per-city downloads and step outputs (data/<city>/raw, data/<city>/interim)
+/data/
 node_modules/
 .venv/
 __pycache__/

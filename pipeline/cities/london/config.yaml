@@ -1,0 +1,124 @@
+# London: pipeline configuration (run with `make data CITY=london`)
+city: london
+name: London
+crs: "EPSG:27700"                      # British National Grid, metres; all area and distance maths
+boundary: "Greater London, United Kingdom"
+osm:
+  pbf_url: https://download.geofabrik.de/europe/united-kingdom/england/greater-london-latest.osm.pbf
+
+# pipeline steps, in order (modules with a main(); `python -m homemap.run` runs them)
+steps:
+  - cities.london.stations
+  - homemap.osm
+  - homemap.catchments
+  - cities.london.metrics.crime
+  - cities.london.metrics.housing
+  - cities.london.metrics.schools
+  - cities.london.metrics.environment
+  - homemap.metrics.amenities
+  - cities.london.metrics.character
+  - cities.london.metrics.commute
+  - homemap.export
+  - cities.london.extras
+  - homemap.search
+  - cities.london.school_details
+
+catchments:
+  anchors: stations.parquet            # one walking catchment per station (plus its entrances)
+
+export:
+  areas: catchments.parquet
+  points: stations.parquet
+  drop: [entrances, naptans]
+  renumber: naptan                     # short numeric ids for URLs; the NaPTAN code is kept here
+  metrics: [crime, housing, schools, environment, amenities, commute, character]
+
+search:
+  extras: "cities.london.extras:search_groups"   # postcodes and schools
+
+check:
+  area_km2: [1.5, 4.6]                 # under: rivers, airports, the edge of London; over: impossible
+  metrics:
+    crime_weighted_per_km2: lower
+    primary_ofsted: higher
+    secondary_a8: higher
+    price_flat_median: lower
+    green_share: higher
+    no2: lower
+    amenity_index: higher
+    commute_a_minutes: lower
+    commute_b_minutes: lower
+    centre_minutes: lower
+    character_index: higher
+
+
+walk:
+  minutes: 15
+  speed_m_per_min: 80        # ~4.8 km/h
+  edge_buffer_m: 40          # buffer around reached street edges when building polygons
+  min_hole_m2: 20000         # fill holes smaller than 2 ha
+  simplify_m: 10
+
+stations:
+  modes: [tube, overground, elizabeth-line, dlr]
+  clip_to_greater_london: true
+  dedupe_distance_m: 250
+
+# Two destinations for commute time ("lat,lon").
+# Keep the real locations in config.local.yaml (gitignored), which is merged over this file:
+#   destinations: {a: {location: "<lat>,<lon>"}, b: {location: "<lat>,<lon>"}}
+destinations:
+  a:
+    name: "Office A"
+    location: ""
+  b:
+    name: "Office B"
+    location: ""
+commute:
+  arrive_by: "0900"
+
+# Getting into town: public transport time to the centre, on a weekday off-peak.
+# Charing Cross is the traditional centre of London (road distances are measured from it).
+centre:
+  name: "Central London (Charing Cross)"
+  location: "51.5073,-0.1276"
+  arrive_by: "1300"
+
+crime:
+  months: 12
+  forces: [metropolitan, city-of-london]
+  # weight per data.police.uk crime category
+  weights:
+    violent-crime: 3
+    robbery: 3
+    burglary: 3
+    possession-of-weapons: 2
+    theft-from-the-person: 2
+    vehicle-crime: 2
+    criminal-damage-arson: 1
+    anti-social-behaviour: 1
+    bicycle-theft: 1
+    public-order: 1
+    drugs: 1
+    other-theft: 1
+    other-crime: 1
+    shoplifting: 0
+
+housing:
+  months: 24
+
+schools:
+  min_in_catchment: 2
+  fallback_nearest: 3
+  fallback_max_m: 2000
+
+amenities:
+  weights:
+    supermarket: 2
+    cafe: 1
+    restaurant: 1
+    pub: 1
+    bar: 0.5
+    fitness_centre: 1
+    pharmacy: 1
+    doctors: 1

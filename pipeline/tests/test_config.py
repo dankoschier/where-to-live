@@ -1,4 +1,4 @@
-from lhm.util import merge
+from homemap.util import merge
 
 
 def test_merge_overrides_nested_values_and_keeps_the_rest():

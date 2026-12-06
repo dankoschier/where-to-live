@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from scipy.sparse.csgraph import dijkstra
 
-from lhm.catchments import WalkGraph, catchment_polygon, reached_segments
+from homemap.catchments import WalkGraph, catchment_polygon, reached_segments
 
 
 def grid_graph(n=11, spacing=100.0) -> WalkGraph:
