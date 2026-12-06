@@ -1,0 +1,12 @@
+data/raw/
+data/interim/
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+web/dist/
+.DS_Store
+cache/
+# private settings (real commute locations) and secrets
+config.local.yaml
+.env

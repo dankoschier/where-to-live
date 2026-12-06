@@ -1,0 +1,5 @@
+{
+  "venvPath": "pipeline",
+  "venv": ".venv",
+  "executionEnvironments": [{ "root": "pipeline" }]
+}
