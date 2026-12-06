@@ -1342,17 +1342,18 @@ details summary {
 .maplibregl-ctrl-group button + button {
   border-top-color: var(--rule) !important;
 }
-.maplibregl-ctrl-attrib.maplibregl-compact {
+/* scoped under #map: MapLibre's own CSS loads later and would win a tie */
+#map .maplibregl-ctrl-attrib.maplibregl-compact {
   background: var(--surface);
   color: var(--ink-2);
   font-family: var(--font);
 }
-.maplibregl-ctrl-attrib a {
+#map .maplibregl-ctrl-attrib a {
   color: var(--ink-2);
 }
 @media (prefers-color-scheme: dark) {
-  .maplibregl-ctrl-group .maplibregl-ctrl-icon,
-  .maplibregl-ctrl-attrib-button {
+  #map .maplibregl-ctrl-group .maplibregl-ctrl-icon,
+  #map .maplibregl-ctrl-attrib-button {
     filter: invert(1);
   }
 }
@@ -1495,12 +1496,23 @@ button,
   }
 
   /* map controls: pinch replaces the zoom buttons; the credits move to the top-right corner */
-  .maplibregl-ctrl-group {
+  #map .maplibregl-ctrl-group {
     display: none;
   }
-  .maplibregl-ctrl-bottom-right {
+  #map .maplibregl-ctrl-bottom-right {
     top: calc(4px + env(safe-area-inset-top));
     bottom: auto;
+    /* above the legend, so the opened credits cover it instead of sliding underneath */
+    z-index: 4;
+  }
+  #map .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    max-width: calc(100vw - 16px);
+    padding: 8px 34px 8px 12px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    font-size: 12px;
+    line-height: 1.45;
   }
   .tooltip {
     display: none;
