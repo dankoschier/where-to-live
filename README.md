@@ -147,7 +147,8 @@ Rio:
 - Big bairros (Barra, Jacarepaguá, Campo Grande, Guaratiba) are averaged as one area, and favelas inside formal bairros
   disappear into the average.
 - Rents only cover about 30 bairros, from a commercial index's published lists.
-- Metrô, SuperVia and VLT times come from an approximate timetable; car times ignore traffic.
+- Metrô, SuperVia and VLT times come from an approximate timetable; car times ignore traffic. Ferries aren't routed,
+  so Paquetá has no travel times, and trips over 2½ hours count as unreachable (Grumari to Centro).
 - OpenStreetMap is less complete in the Zona Norte, the Zona Oeste and favelas, which lowers their amenity counts.
 
 ## Data licences

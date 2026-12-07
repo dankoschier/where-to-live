@@ -33,6 +33,7 @@ from ..base import CFG, fetch, load_setores, load_units, save_metric
 L = log("travel")
 GRID_M = 1000  # origins: resident-weighted centres of 1 km cells per bairro (~2 s each by transit)
 MAX_MINUTES = 150
+DEST_ID0 = 1_000_000
 BEACH_SPACING_M = 400  # access points every 400 m along each beach
 JAVA_21 = Path("/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home")
 
@@ -89,7 +90,8 @@ def destinations() -> gpd.GeoDataFrame:
         rows.append({"group": "intl", "name": name, "geometry": geom})
 
     d = gpd.GeoDataFrame(rows, crs=WGS84)
-    d["id"] = np.arange(len(d))
+    # r5py reports 0 minutes when an origin and a destination share an id, so keep the ranges apart
+    d["id"] = DEST_ID0 + np.arange(len(d))
     L.info("destinations: %s", d.groupby("group").size().to_dict())
     return d
 
