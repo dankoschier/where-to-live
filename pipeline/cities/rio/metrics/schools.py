@@ -62,7 +62,8 @@ def norm(s) -> str:
 
 def bairro_matcher(units: pd.DataFrame):
     names = {norm(n): i for n, i in zip(units["name"], units["id"])}
-    aliases = {norm(k): names[norm(v)] for k, v in ALIASES.items()}
+    # an alias whose bairro isn't in the layer (renamed or merged) is skipped, not fatal
+    aliases = {norm(k): names[norm(v)] for k, v in ALIASES.items() if norm(v) in names}
 
     def match(raw) -> float:
         n = norm(raw)

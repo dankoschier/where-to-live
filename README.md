@@ -1,6 +1,9 @@
-# London Home Map
+# Home Map: London and Rio de Janeiro
 
-An interactive map of everywhere within a 15-minute walk of London's 389 Tube, Overground, Elizabeth line and DLR stations, scored on what matters to you. You set how much each factor matters (0–5 bars each), and the map, the ranking and the station details update instantly.
+Interactive maps scored on what matters to you. You set how much each factor matters (0–5 bars each), and the map, the ranking and the area details update instantly.
+
+- **London** (site root): everywhere within a 15-minute walk of London's 389 Tube, Overground, Elizabeth line and DLR stations.
+- **Rio de Janeiro** (`/rio/`): all 167 bairros of the city, each described by where its residents live.
 
 ## Quick start
 
@@ -8,8 +11,11 @@ An interactive map of everywhere within a 15-minute walk of London's 389 Tube, O
 brew install uv           # Python env manager (the pipeline pins Python 3.12)
 cd web && npm install && cd ..
 make data                 # London: downloads open data and builds web/public/data/london (cached after the first run)
-make dev                  # http://localhost:5173
+make dev                  # http://localhost:5173 (Rio at /rio/)
 ```
+
+Rio: `make data CITY=rio` also needs `brew install osmium-tool openjdk@21` (clipping the OSM extract, and Java 21 for the
+r5py router).
 
 Optional: `export TFL_APP_KEY=...` (free from api-portal.tfl.gov.uk) before `make data` for faster commute queries.
 
@@ -79,6 +85,36 @@ The app is a small framework with one folder per city:
 
 If a catchment has fewer than 2 rated schools, the school metrics use the nearest 3 within 2 km.
 
+**Rio pipeline** (`pipeline/cities/rio/config.yaml` lists the steps and documents every source). Each step caches its output in `data/rio/interim`.
+
+| Step | What it does |
+|---|---|
+| `cities.rio.bairros` | The city's 167 bairros (IPP) and the 13,782 census tracts of 2022 (IBGE, via the city GIS). Tracts with at least 1,000 residents per km² form each bairro's lived-in footprint; label points sit inside it. |
+| `cities.rio.osm_clip`, `homemap.osm`, `cities.rio.osm_extra` | Cut the city from Geofabrik's south-east Brazil extract with osmium (no ready-made extract covers the whole city), then green space, amenities, beaches, schools and rail/BRT lines. |
+| `cities.rio.rail_gtfs` | An approximate GTFS for Metrô, SuperVia and VLT, which publish no timetables: stations from the city's maps in running order, typical off-peak headways and average speeds (config `rail`). |
+| `cities.rio.metrics.*` | The per-bairro metrics below. |
+| `homemap.export`, `cities.rio.extras`, `homemap.search` | `areas.geojson`, `meta.json`, the lines overlay, the international schools layer and the search index. |
+
+Most Rio figures are worked out per census tract and averaged per bairro weighted by residents, so a bairro that is
+mostly forest, massif or lagoon (Alto da Boa Vista, Barra) is described by where its people live.
+
+| Metric | Source | Value |
+|---|---|---|
+| Safety | ISP-RJ monthly records by police precinct (CISP), last 12 months | Weighted crimes per 1,000 residents; each tract takes its precinct's rate |
+| Affordability | City ITBI records (sales, 24 months); QuintoAndar/Imovelweb rent index (`pipeline/cities/rio/data/rent.csv`) | R$/m² to buy (every bairro with 10+ sales) or rent (about 30 bairros) |
+| Public schools | INEP IDEB 2023 by school + Censo Escolar 2024 | Pupil-weighted IDEB, years 1–5 and 6–9, each against the city mean |
+| Private schools | INEP Censo Escolar 2024 | Private primary/secondary schools in the bairro and its neighbours |
+| International schools | OpenStreetMap positions of ten schools listed in the config | Travel time to the nearest |
+| Green space | OpenStreetMap | Share of the footprint plus 500 m that is public green space |
+| Amenities | OpenStreetMap | log(1 + weighted amenities per km² of footprint) |
+| Beach | OpenStreetMap ocean beaches listed in the config | Travel time to the nearest |
+| Centro | r5py | Travel time to Carioca |
+| Flood & landslide | CPRM flood susceptibility (2017); GeoRio landslide susceptibility | Share of residents in high (1) or medium (½) risk areas, flood and landslide added |
+| Heat | Landsat 8/9 surface temperature (Planetary Computer), clear summer scenes | Median land surface temperature where people live |
+
+Travel times come from r5py on OpenStreetMap, the city's bus and BRT GTFS and the approximate rail feed, from
+resident-weighted origins in each bairro: public transport or walking leaving 13:00 on a weekday, or free-flow car.
+
 **Web app** (`web/`): Vite, TypeScript and MapLibre GL on the OpenFreeMap basemap. No server and no API keys.
 
 **Scoring** (`web/src/core/scoring.ts`):
@@ -103,6 +139,17 @@ Every factor has an “i” next to it in the app with a short note on how it's 
 - Primary school quality uses Ofsted, not KS2 results. School-level KS2 data is only on the Find and Compare Schools site, which blocks scripted downloads.
 - Journey times are for one fixed weekday (09:00 for commutes, 13:00 for the centre) and start at the station, so they don't include the walk to it.
 
+Rio:
+
+- Crime is only published per police precinct (42 in the city), so bairros in a precinct share its rate, and
+  per-resident rates are high in commercial bairros with few residents (Centro, Lapa). Under-reporting is high where
+  armed groups control an area.
+- Big bairros (Barra, Jacarepaguá, Campo Grande, Guaratiba) are averaged as one area, and favelas inside formal bairros
+  disappear into the average.
+- Rents only cover about 30 bairros, from a commercial index's published lists.
+- Metrô, SuperVia and VLT times come from an approximate timetable; car times ignore traffic.
+- OpenStreetMap is less complete in the Zona Norte, the Zona Oeste and favelas, which lowers their amenity counts.
+
 ## Data licences
 
 - Contains public sector information licensed under the Open Government Licence v3.0: Police.uk, DfE (GIAS, KS4),
@@ -114,3 +161,12 @@ Every factor has an “i” next to it in the app with a short note on how it's 
 - Map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL). The green space, amenity,
   place name and independent-shop figures are derived from OpenStreetMap and are shared under the ODbL too.
 - Basemap: OpenFreeMap (OpenMapTiles schema).
+
+Rio:
+
+- Prefeitura da Cidade do Rio de Janeiro / Instituto Pereira Passos (data.rio, ODbL): bairros, census tracts as
+  republished by the city, ITBI transactions, station and line maps, GeoRio landslide susceptibility, CPRM flood
+  susceptibility as hosted by the city.
+- IBGE Censo Demográfico 2022. INEP: Censo Escolar 2024 microdata, IDEB 2023. ISP-RJ (Instituto de Segurança Pública).
+- SMTR (Secretaria Municipal de Transportes) GTFS. Rents: Índice de Aluguel QuintoAndar/Imovelweb (published figures).
+- Landsat 8/9 courtesy of the U.S. Geological Survey, via Microsoft Planetary Computer.

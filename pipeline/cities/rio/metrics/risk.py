@@ -11,12 +11,15 @@ within a tract). The index for scoring counts high as 1 and medium as 0.5.
 
 from __future__ import annotations
 
+import base64
 import io
+import warnings
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
 import rasterio
+from rasterio.errors import NotGeoreferencedWarning
 
 from homemap.util import get_json, log
 
@@ -24,6 +27,8 @@ from ..base import CFG, CRS, RAW, arcgis_layer, fetch, load_setores, load_units,
 from ..raster import Grid, resident_mean
 
 L = log("risk")
+# the map service returns a plain PNG; its georeferencing comes from the bbox we asked for
+warnings.filterwarnings("ignore", category=NotGeoreferencedWarning)
 CELL = 20.0
 LEVEL = {"Baixa": 0.0, "Média": 0.5, "Alta": 1.0}
 
@@ -55,8 +60,6 @@ def landslide_grid() -> Grid:
         rgba = src.read()  # bands, rows, cols
     classes = np.zeros(rgba.shape[1:], dtype=np.float32)  # transparent = outside the mapped slopes = 0
     for entry in legend:
-        import base64
-
         with rasterio.open(io.BytesIO(base64.b64decode(entry["imageData"]))) as sw:
             s = sw.read()
         colour = s[:3, s.shape[1] // 2, s.shape[2] // 2]
