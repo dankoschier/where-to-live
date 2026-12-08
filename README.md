@@ -98,19 +98,17 @@ If a catchment has fewer than 2 rated schools, the school metrics use the neares
 Most Rio figures are worked out per census tract and averaged per bairro weighted by residents, so a bairro that is
 mostly forest, massif or lagoon (Alto da Boa Vista, Barra) is described by where its people live.
 
-| Metric | Source | Value |
+The app has six factors. Four combine two measures each: every measure is ranked among the bairros and the two
+percentiles are averaged (`cities.rio.metrics.groups`), and the bairro card shows both measures.
+
+| Factor | Measures | Sources |
 |---|---|---|
-| Safety | ISP-RJ monthly records by police precinct (CISP), last 12 months | Weighted crimes per 1,000 residents; each tract takes its precinct's rate |
-| Affordability | City ITBI records (sales, 24 months); QuintoAndar/Imovelweb rent index (`pipeline/cities/rio/data/rent.csv`) | R$/m² to buy (every bairro with 10+ sales) or rent (about 30 bairros) |
-| Public schools | INEP IDEB 2023 by school + Censo Escolar 2024 | Pupil-weighted IDEB, years 1–5 and 6–9, each against the city mean |
-| Private schools | INEP Censo Escolar 2024 | Private primary/secondary schools in the bairro and its neighbours |
-| International schools | OpenStreetMap positions of ten schools listed in the config | Travel time to the nearest |
-| Green space | OpenStreetMap | Share of the footprint plus 500 m that is public green space |
-| Amenities | OpenStreetMap | log(1 + weighted amenities per km² of footprint) |
-| Beach | OpenStreetMap ocean beaches listed in the config | Travel time to the nearest |
-| Centro | r5py | Travel time to Carioca |
-| Flood & landslide | CPRM flood susceptibility (2017); GeoRio landslide susceptibility | Share of residents in high (1) or medium (½) risk areas, flood and landslide added |
-| Heat | Landsat 8/9 surface temperature (Planetary Computer), clear summer scenes | Median land surface temperature where people live |
+| Safety | Weighted crimes per 1,000 residents, each tract taking its precinct's rate (left out for the 21 bairros where most residents live in favelas); shootings a year within 500 m of where people live | ISP-RJ monthly records by police precinct (CISP), 12 months; Fogo Cruzado, 24 months |
+| Affordability | R$/m² to buy (bairros with 10+ sales) or rent (about 30 bairros), switchable | City ITBI records (sales, 24 months); QuintoAndar/Imovelweb rent index (`pipeline/cities/rio/data/rent.csv`) |
+| Schools | One kind at a time, switchable. International: travel time to the nearest of ten. Private: private primary/secondary schools in the bairro and its neighbours per km² lived in. Public: pupil-weighted IDEB, years 1–5 and 6–9, each against the city mean | OpenStreetMap positions of the schools listed in the config; INEP Censo Escolar 2024; INEP IDEB 2023 by school |
+| Beach & green | Travel time to the nearest ocean beach; share of the footprint plus 500 m that is public green space | OpenStreetMap (beaches listed in the config) |
+| Convenience | log(1 + weighted amenities per km² of footprint); travel time to Carioca | OpenStreetMap |
+| Heat & hazards | Median summer land surface temperature where people live; share of residents in high (1) or medium (½) flood and landslide risk areas | Landsat 8/9 (Planetary Computer); CPRM flood susceptibility (2017); GeoRio landslide susceptibility |
 
 Travel times come from r5py on OpenStreetMap, the city's bus and BRT GTFS and the approximate rail feed, from
 resident-weighted origins in each bairro: public transport or walking leaving 13:00 on a weekday, or free-flow car.
@@ -142,8 +140,10 @@ Every factor has an “i” next to it in the app with a short note on how it's 
 Rio:
 
 - Crime is only published per police precinct (42 in the city), so bairros in a precinct share its rate, and
-  per-resident rates are high in commercial bairros with few residents (Centro, Lapa). Under-reporting is high where
-  armed groups control an area.
+  per-resident rates are high in commercial bairros with few residents (Centro, Lapa). Police records miss most crime
+  where armed groups are in control (Rocinha's precinct records 1/75 of the city's robbery rate), so Safety leaves out
+  the 21 bairros where most residents live in favela tracts; Shootings covers them. Militia areas see fewer shootings
+  than their control would suggest.
 - Big bairros (Barra, Jacarepaguá, Campo Grande, Guaratiba) are averaged as one area, and favelas inside formal bairros
   disappear into the average.
 - Rents only cover about 30 bairros, from a commercial index's published lists.
@@ -169,5 +169,7 @@ Rio:
   republished by the city, ITBI transactions, station and line maps, GeoRio landslide susceptibility, CPRM flood
   susceptibility as hosted by the city.
 - IBGE Censo Demográfico 2022. INEP: Censo Escolar 2024 microdata, IDEB 2023. ISP-RJ (Instituto de Segurança Pública).
+- Shootings: Instituto Fogo Cruzado (fogocruzado.org.br). Its API needs an approved account: set `FOGO_CRUZADO_EMAIL`
+  and `FOGO_CRUZADO_PASSWORD` before `make data CITY=rio`. Only per-bairro totals are published.
 - SMTR (Secretaria Municipal de Transportes) GTFS. Rents: Índice de Aluguel QuintoAndar/Imovelweb (published figures).
 - Landsat 8/9 courtesy of the U.S. Geological Survey, via Microsoft Planetary Computer.

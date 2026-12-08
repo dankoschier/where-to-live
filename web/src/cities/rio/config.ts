@@ -48,6 +48,17 @@ export const rio: CityConfig = {
       ],
       default: "transit",
     },
+    {
+      key: "school",
+      label: "Schools",
+      hashKey: "sc",
+      choices: [
+        ["intl", "International"],
+        ["private", "Private"],
+        ["public", "Public"],
+      ],
+      default: "intl",
+    },
   ],
   limits: [
     {
@@ -90,6 +101,7 @@ export const rio: CityConfig = {
     "Prefeitura do Rio / IPP (data.rio)",
     "IBGE Censo 2022",
     "ISP-RJ",
+    "Fogo Cruzado",
     "INEP",
     "CPRM / SGB",
     "GeoRio",

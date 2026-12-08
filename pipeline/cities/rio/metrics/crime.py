@@ -3,6 +3,11 @@
 The city has 42 precincts and 167 bairros, so counts are only known per precinct. Each census tract
 takes the rate of the precinct it lies in; a bairro's rate is the resident-weighted mean of its
 tracts. A bairro split between precincts gets a blend of their rates.
+
+Police records don't reflect crime where armed groups are in control: residents rarely report, and
+robbery is banned locally (Rocinha's own precinct records 1/75 of the city's robbery rate). So
+bairros where more than `crime.max_favela_share` of residents live in favela tracts (IBGE 2022) are
+left unrated (`crime_unrated`) rather than ranked safest; Shootings covers them.
 """
 
 from __future__ import annotations
@@ -80,10 +85,15 @@ def main() -> None:
     agg = t[["weighted", "total", "violent", "robbery"]].mul(w, axis=0).groupby(t["id"]).sum().div(w.groupby(t["id"]).sum(), axis=0)
     df = agg.rename(columns=lambda k: f"crime_{k}_per_1k").reset_index()
     df["crime_precincts"] = t[t["pop"] > 0].groupby("id")["cisp"].nunique().reindex(df["id"]).values
+    favela = (setores["pop"] * setores["favela"]).groupby(setores["id"]).sum() / setores.groupby("id")["pop"].sum()
+    unrated = favela.reindex(df["id"]).fillna(0).to_numpy() > CFG["crime"]["max_favela_share"]
+    df.loc[unrated, [c for c in df.columns if c.endswith("_per_1k")]] = float("nan")
+    df["crime_unrated"] = unrated
+    L.info("unrated (mostly favela): %d bairros", unrated.sum())
     df = units[["id"]].merge(df, on="id", how="left")
     save_metric(df, "crime", "ISP-RJ monthly records by police precinct (CISP)", period)
 
-    named = df.merge(units[["id", "name"]], on="id").sort_values("crime_weighted_per_1k")
+    named = df.merge(units[["id", "name"]], on="id").dropna(subset=["crime_weighted_per_1k"]).sort_values("crime_weighted_per_1k")
     cols = ["name", "crime_weighted_per_1k", "crime_violent_per_1k", "crime_robbery_per_1k"]
     L.info("safest:\n%s", named.head(6)[cols].round(1).to_string(index=False))
     L.info("least safe:\n%s", named.tail(6)[cols].round(1).to_string(index=False))

@@ -16,9 +16,10 @@ const with_ = (st: State, options: Record<string, string>, limits: Record<string
 });
 
 const areas = [
-  bairro(1, { buy_m2: 20000, rent_m2: 100, centre_transit_minutes: 25, centre_car_minutes: 30 }),
-  bairro(2, { buy_m2: 6000, rent_m2: null, centre_transit_minutes: 70, centre_car_minutes: 20 }),
-  bairro(3, { buy_m2: 9000, rent_m2: 30, centre_transit_minutes: 45, centre_car_minutes: 40, zona: "Zona Norte" }),
+  // *_score: the pipeline's combined factors (cities.rio.metrics.groups), 100 = best
+  bairro(1, { buy_m2: 20000, rent_m2: 100, convenience_transit_score: 90, convenience_car_score: 50, schools_intl_transit_score: 10, schools_intl_car_score: 10, schools_public_score: 80 }),
+  bairro(2, { buy_m2: 6000, rent_m2: null, convenience_transit_score: 20, convenience_car_score: 95, schools_intl_transit_score: 90, schools_intl_car_score: 60, schools_public_score: 20 }),
+  bairro(3, { buy_m2: 9000, rent_m2: 30, convenience_transit_score: 50, convenience_car_score: 10, schools_intl_transit_score: 50, schools_intl_car_score: 95, schools_public_score: 50, zona: "Zona Norte" }),
 ];
 
 describe("Rio config", () => {
@@ -26,6 +27,19 @@ describe("Rio config", () => {
     expect(new Set(rio.metrics.map((m) => m.key)).size).toBe(rio.metrics.length);
     const hashKeys = [...rio.options, ...rio.limits, ...rio.toggles].map((x) => x.hashKey);
     expect(new Set(hashKeys).size).toBe(hashKeys.length);
+  });
+
+  it("keeps the factor order that share links rely on", () => {
+    expect(rio.metrics.map((m) => m.key)).toEqual(["safety", "affordability", "schools", "outdoors", "convenience", "climate"]);
+  });
+
+  it("says why a mostly-favela bairro has no Safety rating", () => {
+    const safety = rio.metrics.find((m) => m.key === "safety")!;
+    const a = bairro(9, { crime_unrated: true, safety_score: 12, shootings_per_year: 4.75, shootings_police_per_year: 2.24, shootings_in_bairro: 13 });
+    expect(safety.value(a, defaultState(rio))).toBe(12);
+    const [police, shots] = safety.describe(a, defaultState(rio), {} as never).split("\n");
+    expect(police).toMatch(/^Police records not used/);
+    expect(shots).toMatch(/^5 shootings a year within 500 m.*47% during police operations; 13 shootings in the bairro/);
   });
 
   it("ranks affordability by sale or rent price as chosen", () => {
@@ -37,11 +51,20 @@ describe("Rio config", () => {
     expect(rent.find((s) => s.rank === 1)!.id).toBe(3);
   });
 
-  it("switches travel times between public transport and car", () => {
-    const transit = scoreAreas(areas, only("centre"), rio);
+  it("switches travel-based factors between public transport and car", () => {
+    const transit = scoreAreas(areas, only("convenience"), rio);
     expect(transit.find((s) => s.rank === 1)!.id).toBe(1);
-    const car = scoreAreas(areas, with_(only("centre"), { travel: "car" }), rio);
+    const car = scoreAreas(areas, with_(only("convenience"), { travel: "car" }), rio);
     expect(car.find((s) => s.rank === 1)!.id).toBe(2);
+  });
+
+  it("ranks schools by the kind chosen, and international ones by the travel mode", () => {
+    const rank1 = (options: Record<string, string>) => scoreAreas(areas, with_(only("schools"), options), rio).find((s) => s.rank === 1)!.id;
+    expect(rank1({})).toBe(2);
+    expect(rank1({ travel: "car" })).toBe(3);
+    expect(rank1({ school: "public" })).toBe(1);
+    // no private school figures in the fixture: no bairro has a score
+    expect(scoreAreas(areas, with_(only("schools"), { school: "private" }), rio).every((s) => s.score == null)).toBe(true);
   });
 
   it("keeps bairros without a rent figure when limiting rent", () => {

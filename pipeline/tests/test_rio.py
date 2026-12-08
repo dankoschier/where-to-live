@@ -39,3 +39,32 @@ def test_stations_are_chained_from_a_terminal():
     out = ordered_stops(shapely.LineString([(0, 0), (4000, 0)]), st)
     assert "".join(out["name"]) in ("ABCDE", "EDCBA")
     assert out["along"].iloc[-1] > 4000  # track distance includes the detour factor
+
+
+def test_shootings_period_is_the_last_full_months():
+    from datetime import date
+
+    from cities.rio.metrics.shootings import period
+
+    assert period(24, date(2026, 12, 8)) == (date(2024, 12, 1), date(2026, 11, 30))
+    assert period(12, date(2026, 1, 31)) == (date(2025, 1, 1), date(2025, 12, 31))
+
+
+def test_shootings_are_counted_within_the_radius_of_each_home():
+    from cities.rio.metrics.shootings import near_counts
+
+    homes = gpd.GeoSeries([shapely.Point(0, 0), shapely.Point(5000, 0)], crs=31983)
+    shots = gpd.GeoDataFrame({"police": [1, 0, 1], "shot": [2, 0, 0]}, geometry=[shapely.Point(100, 0), shapely.Point(0, 499), shapely.Point(800, 0)], crs=31983)
+    out = near_counts(homes, shots, 500, ["police", "shot"])
+    assert out["shootings"].tolist() == [2, 0]
+    assert out["police"].tolist() == [1, 0]
+    assert out["shot"].tolist() == [2, 0]
+
+
+def test_a_factor_averages_its_measures_percentiles():
+    from cities.rio.metrics.groups import combine
+
+    df = pd.DataFrame({"crime": [1.0, 2.0, 3.0, np.nan], "shots": [9.0, 0.0, 3.0, 0.0]})
+    out = combine(df, {"crime": ("lower", 1), "shots": ("lower", 1)})
+    # crime: 100, 50, 0 (lower is better); shots: 0, 83.3, 33.3, 83.3 (the two zeros share a mid-rank)
+    assert out.tolist() == [50.0, 66.7, 16.7, 83.3]  # the last has no crime figure, so shots alone
