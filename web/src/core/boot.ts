@@ -78,7 +78,11 @@ async function run(city: CityConfig, opts: BootOptions) {
   // one point per area at its label point: dots, rank badges and names
   const pointsFc: FC = {
     type: "FeatureCollection",
-    features: areas.map((a) => ({ type: "Feature", properties: { id: a.id, name: a.name }, geometry: { type: "Point", coordinates: [a.lon, a.lat] } })),
+    features: areas.map((a) => ({
+      type: "Feature",
+      properties: { id: a.id, name: a.name, ...(city.areaIcon ? { icon: city.areaIcon.image(a) } : {}) },
+      geometry: { type: "Point", coordinates: [a.lon, a.lat] },
+    })),
   };
 
   const state: State = readHash(city);

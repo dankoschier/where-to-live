@@ -252,8 +252,27 @@ export class MapView {
 
     for (const p of this.pois()) this.addPoiLayers(p, t);
 
-    // small ink dots from afar, station markers (hollow, outlined) once zoomed in
-    m.addLayer({
+    if (this.city.areaIcon) {
+      // the city's own markers (London: roundels), small from afar; faded outside the limits, gone when hidden
+      for (const [name, img] of Object.entries(this.city.areaIcon.images(t))) {
+        if (m.hasImage(name)) m.removeImage(name);
+        m.addImage(name, img, { pixelRatio: 2 });
+      }
+      m.addLayer({
+        id: "stations",
+        type: "symbol",
+        source: "stations",
+        layout: {
+          "icon-image": ["get", "icon"],
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 9, 0.4, 11, 0.55, 13, 0.8, 15, 1.05],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+        },
+        paint: { "icon-opacity": ["case", ["!", SHOWN], 0, PASS, 1, 0.4] },
+      });
+    }
+    // otherwise small ink dots from afar, station markers (hollow, outlined) once zoomed in
+    else m.addLayer({
       id: "stations",
       type: "circle",
       source: "stations",
