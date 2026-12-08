@@ -1,5 +1,8 @@
 import type { PaletteId } from "./theme";
 
+/** weights run from 0 (switched off) to this; old 0-5 links are converted by the city (London: upgradeHash) */
+export const MAX_WEIGHT = 10;
+
 /**
  * One scored area (a London station's walking catchment, a Rio bairro...). Comes from the properties
  * of areas.geojson: id, name, a label point (lon/lat), tags, and every metric column.
@@ -20,7 +23,7 @@ export interface Meta {
 }
 
 export interface State {
-  /** metric key -> importance 0-5 */
+  /** metric key -> importance 0 to MAX_WEIGHT */
   weights: Record<string, number>;
   /** option key -> chosen value (e.g. London's commute mode and price type) */
   options: Record<string, string>;

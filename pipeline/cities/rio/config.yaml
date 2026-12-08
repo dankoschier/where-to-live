@@ -1,0 +1,225 @@
+# Rio de Janeiro: pipeline configuration (run with `make data CITY=rio`)
+# Unit: the city's 167 official bairros. Sources below were verified on 2026-12-06.
+city: rio
+name: Rio de Janeiro
+crs: "EPSG:31983"             # SIRGAS 2000 / UTM 23S (metres); the city's own GIS uses it too
+boundary: "Rio de Janeiro, Rio de Janeiro, Brazil"
+
+# pipeline steps, in order (modules with a main(); `python -m homemap.run --city rio` runs them)
+steps:
+  - cities.rio.bairros
+  - cities.rio.osm_clip
+  - homemap.osm
+  - cities.rio.osm_extra
+  - cities.rio.rail_gtfs
+  - cities.rio.metrics.crime
+  - cities.rio.metrics.shootings
+  - cities.rio.metrics.prices
+  - cities.rio.metrics.schools
+  - cities.rio.metrics.environment
+  - cities.rio.metrics.amenities
+  - cities.rio.metrics.risk
+  - cities.rio.metrics.heat
+  - cities.rio.metrics.travel
+  - cities.rio.metrics.groups
+  - homemap.export
+  - cities.rio.extras
+  - homemap.search
+
+export:
+  areas: bairros.parquet         # id + polygon
+  points: labels.parquet         # id + label point inside the lived-in part + name, zona, pop...
+  drop: [ap, rp, favela_share]   # used by the pipeline, not shown in the app
+  metrics: [crime, shootings, prices, schools, environment, amenities, risk, heat, travel, groups]
+
+search:
+  extras: "cities.rio.extras:search_groups"   # international schools
+
+check:
+  metrics:
+    crime_weighted_per_1k: lower
+    shootings_per_year: lower
+    buy_m2: lower
+    rent_m2: lower
+    ideb_z: higher
+    private_schools_per_km2: higher
+    green_share: higher
+    amenity_index: higher
+    hazard_index: lower
+    heat_c: lower
+    centre_transit_minutes: lower
+    beach_transit_minutes: lower
+    intl_transit_minutes: lower
+    # the app's factors (cities.rio.metrics.groups), 100 = best
+    safety_score: higher
+    outdoors_transit_score: higher
+    convenience_transit_score: higher
+    climate_score: higher
+
+# City GIS (IPP / Prefeitura do Rio), ArcGIS REST, public. data.rio publishes under ODbL.
+gis: "https://pgeo3.rio.rj.gov.br/arcgis/rest/services"
+
+units:
+  # 167 polygons: nome, codbairro, codra/regiao_adm, area_plane (AP), rp
+  bairros: "Cartografia/Limites_administrativos/MapServer/4"
+  # zone toggle in the app, from AP / RP
+  zones:
+    "1": Centro
+    "2.1": Zona Sul
+    "2.2": Grande Tijuca
+    "3": Zona Norte
+    "4": Barra & Jacarepaguá
+    "5": Zona Oeste
+
+census:
+  # IBGE Censo 2022 setores, as republished by the city: 13,782 polygons, v0001 = residents
+  # (sums to 6,211,223), with cod_bairro_ipp / bairro_ipp matching the bairro layer.
+  # Used for population, the populated footprint (setores with residents) and as weights.
+  setores: "Censo/Setores_Censitarios_2022/MapServer/0"
+
+osm:
+  # No ready-made extract covers the whole municipality (BBBike's stops at 43.58 W), so
+  # cities.rio.osm_clip downloads Geofabrik's sudeste file (~0.9 GB) and clips it with osmium-tool to
+  # data/rio/raw/osm/<pbf_url>; homemap.osm then finds that file and skips its own download.
+  source_url: "https://download.geofabrik.de/south-america/brazil/sudeste-latest.osm.pbf"
+  pbf_url: "rio-de-janeiro.osm.pbf"
+
+crime:
+  # ISP-RJ monthly counts per police precinct (CISP), 2003 to 2026-10, ';' separated, Latin-1.
+  # Precinct polygons: CISPshp.rar (RAR). CISP -> bairro by population-weighted overlap via setores.
+  monthly: "https://www.ispdados.rj.gov.br/Arquivos/BaseDPEvolucaoMensalCisp.csv"
+  boundaries: "https://www.ispdados.rj.gov.br/Arquivos/CISPshp.rar"
+  months: 12
+  # police records miss most crime where armed groups rule: bairros with more of their residents
+  # in favela tracts than this are left unrated (Shootings covers them)
+  max_favela_share: 0.5
+  weights:                    # ISP column -> weight; per 1,000 residents per year
+    letalidade_violenta: 3
+    roubo_transeunte: 2
+    roubo_celular: 2
+    roubo_em_coletivo: 2
+    roubo_residencia: 3
+    roubo_veiculo: 2
+    estupro: 3
+    furto_transeunte: 1
+    furto_celular: 1
+    furto_veiculos: 1
+
+shootings:
+  # Fogo Cruzado API v2 (https://api.fogocruzado.org.br/docs): shootings verified from residents,
+  # the press and the police, with coordinates. Needs an approved account (sign-up form on the same
+  # site): FOGO_CRUZADO_EMAIL and FOGO_CRUZADO_PASSWORD in the environment. 60 requests an hour.
+  api: "https://api-service.fogocruzado.org.br/api/v2"
+  state_id: "b112ffbe-17b3-4ad0-8f2a-2038745d1d14"   # Rio de Janeiro state (GET /states)
+  city_id: "d1bf56cc-6d85-4e6a-a5f5-0ab3f4074be3"    # Rio de Janeiro city (GET /cities)
+  months: 24
+  radius_m: 500               # shootings within this distance of where people live: a few streets
+
+prices:
+  # Buy: official ITBI (property transfer tax) records, per bairro per month, 2011 to 2026-10.
+  # R$/m2 = sum(n * média_valor_imóvel) / sum(n * média_área_construída), residential sales.
+  itbi: "Fazenda/ITBI/MapServer/5"
+  months: 24
+  # Rent: no complete open source. Published indexes (FipeZap, QuintoAndar) only list top bairros.
+  rent_csv: "data/rent.csv"   # curated, with source and month per row; other bairros: estimated from sale price
+
+schools:
+  # INEP Censo Escolar microdata (no coordinates; NO_BAIRRO + CEP). Active schools in 3304557.
+  # TP_DEPENDENCIA 1-3 public, 4 private. download.inep.gov.br needs the system CA store (curl works;
+  # Python's certifi bundle lacks the ICP-Brasil chain).
+  censo: "https://download.inep.gov.br/dados_abertos/microdados_censo_escolar_2024.zip"
+  ideb: "https://download.inep.gov.br/ideb/resultados/divulgacao_{stage}_escolas_2023.zip"
+  municipal_points: "Educacao/SME/MapServer/1"   # municipal schools with lat/long (no INEP code)
+  # International schools (foreign curriculum or international diploma), by their exact OpenStreetMap
+  # name; the travel step takes their position from OSM and warns if a name goes missing.
+  international:
+    - British School                       # Urca
+    - British School Botafogo
+    - Escola Britânica                     # British School, Barra
+    - Escola Americana do Rio de Janeiro   # Gávea
+    - Escola Americana do Rio de Janeiro (Barra)
+    - Our Lady of Mercy School
+    - Lycée Molière
+    - Escola Alemã Corcovado
+    - Escola Chinesa Internacional
+    - Rio International School
+
+transit:
+  # SMTR GTFS: municipal buses + BRT only (494 routes), valid 2024-01-01..2026-12-31.
+  gtfs: "https://dados.mobilidade.rio/gtfs/schedule"
+  # MetrôRio, SuperVia, VLT and the ferries publish no GTFS. Plan: build a small frequency-based
+  # GTFS from the city's station/line layers (Transporte_Trafego/Transporte_publico/MapServer
+  # layers 7-19) with published headways and line speeds.
+  rail_layers: "Transporte_Trafego/Transporte_publico/MapServer"
+  departure: "13:00"          # weekday off-peak, like London's centre metric
+
+# Approximate rail timetable (cities.rio.rail_gtfs): weekday off-peak headways (minutes) and average
+# speeds including stops (km/h), from the operators' published service patterns. Branches that run
+# entirely outside the city (Paracambi, Vila Inhomirim, Guapimirim) are left out.
+rail:
+  metro:
+    "1": {headway_min: 5, speed_kmh: 32}
+    "2": {headway_min: 6, speed_kmh: 35}
+    "4": {headway_min: 6, speed_kmh: 38}
+  supervia:
+    Deodoro: {headway_min: 12, speed_kmh: 33}
+    Santa Cruz: {headway_min: 20, speed_kmh: 38}
+    Japeri: {headway_min: 24, speed_kmh: 38}
+    Belford Roxo: {headway_min: 30, speed_kmh: 30}
+    Saracuruna: {headway_min: 24, speed_kmh: 35}
+  vlt:
+    "1": {headway_min: 12, speed_kmh: 15}
+    "2": {headway_min: 12, speed_kmh: 15}
+    "3": {headway_min: 15, speed_kmh: 15}
+    "4": {headway_min: 15, speed_kmh: 15}
+
+# Ocean beaches people swim at (Guanabara Bay beaches such as Flamengo, Botafogo and Ramos are
+# left out), by their exact OpenStreetMap name.
+beaches:
+  - Praia do Leme
+  - Praia de Copacabana
+  - Praia do Arpoador
+  - Praia do Diabo
+  - Praia de Ipanema
+  - Praia do Leblon
+  - Praia do Vidigal
+  - Praia do Pepino
+  - Praia da Joatinga
+  - Praia da Barra da Tijuca
+  - Praia da Reserva
+  - Praia do Pontal de Sernambetiba
+  - Praia do Recreio dos Bandeirantes
+  - Praia da Macumba
+  - Prainha
+  - Praia de Grumari
+  - Praia do Abricó
+  - Praia Vermelha
+
+centre:
+  name: "Centro (Carioca)"
+  location: "-22.9068,-43.1779"
+
+risk:
+  # CPRM (2017) flood susceptibility polygons, classes Alta / Média / Baixa (3,756 in the city)
+  flood: "Hosted/Suscetibilidade_%C3%A0_Inunda%C3%A7%C3%A3o___CPRM/FeatureServer/0"
+  # GeoRio landslide susceptibility raster (Baixa / Média / Alta), EPSG:31983
+  landslide: "Geotecnia/Suscetibilidade_a_deslizamentos/MapServer"
+
+heat:
+  # Landsat 8/9 Collection 2 Level-2 surface temperature (ST_B10) via Microsoft Planetary Computer.
+  # Path/row 217/076. Clear summer scenes found for 2025-26: 2026-01-10, 2026-03-15, 2026-03-23.
+  stac: "https://planetarycomputer.microsoft.com/api/stac/v1"
+  collection: "landsat-c2-l2"
+  season: ["12-01", "03-31"]
+  max_cloud: 15
+
+amenities:
+  weights:
+    supermarket: 2
+    cafe: 1
+    restaurant: 1
+    pub: 1                 # botecos are often tagged pub in Rio
+    bar: 1
+    fitness_centre: 1
+    pharmacy: 1
+    doctors: 1

@@ -1,6 +1,6 @@
 import type { CityConfig } from "../../core/city";
 import type { Area } from "../../core/types";
-import { METRICS, commuteMinutes, fmtPrice, priceOf, type PriceType } from "./metrics";
+import { METRICS, commuteMinutes, fmtPrice, priceOf, upgradeHash, type PriceType } from "./metrics";
 import { schoolsPlugin } from "./poi";
 
 const PRICE_STEPS = [250_000, 300_000, 350_000, 400_000, 450_000, 500_000, 600_000, 700_000, 800_000, 1_000_000, 1_250_000, 1_500_000, 2_000_000];
@@ -27,6 +27,9 @@ export const london: CityConfig = {
   bounds: [-0.42, 51.36, 0.2, 51.62],
   areasOverlap: true,
   metrics: METRICS,
+  // "f" since factors were grouped (Dec 2026); older "w" links are converted
+  weightsKey: "f",
+  upgradeHash,
   options: [
     {
       key: "commuteMode",

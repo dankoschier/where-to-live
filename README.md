@@ -1,6 +1,12 @@
-# London Home Map
+# Where should we live?
 
-An interactive map of everywhere within a 15-minute walk of London's 389 Tube, Overground, Elizabeth line and DLR stations, scored on what matters to you. You set how much each factor matters (0–5 bars each), and the map, the ranking and the station details update instantly.
+Interactive maps of where to live, scored on what matters to you, at https://dankoschier.github.io/where-to-live/. You set how much each factor matters (0 to 10 bars each), and the map, the ranking and the area details update instantly.
+
+- **London** (`/london/`): everywhere within a 15-minute walk of London's 389 Tube, Overground, Elizabeth line and DLR stations.
+- **Rio de Janeiro** (`/rio/`): all 167 bairros of the city, each described by where its residents live.
+
+A switcher at the top of the panel moves between the cities, and each keeps its own settings. The bare address opens the
+city used last on that device (London the first time).
 
 ## Quick start
 
@@ -8,8 +14,11 @@ An interactive map of everywhere within a 15-minute walk of London's 389 Tube, O
 brew install uv           # Python env manager (the pipeline pins Python 3.12)
 cd web && npm install && cd ..
 make data                 # London: downloads open data and builds web/public/data/london (cached after the first run)
-make dev                  # http://localhost:5173
+make dev                  # http://localhost:5173 (opens /london/; Rio at /rio/)
 ```
+
+Rio: `make data CITY=rio` also needs `brew install osmium-tool openjdk@21` (clipping the OSM extract, and Java 21 for the
+r5py router).
 
 Optional: `export TFL_APP_KEY=...` (free from api-portal.tfl.gov.uk) before `make data` for faster commute queries.
 
@@ -25,7 +34,8 @@ destinations:
 ## Publishing (GitHub Pages)
 
 The site is static, so GitHub Pages hosts it. `.github/workflows/pages.yml` runs the web tests, builds `web/` and
-deploys `web/dist` on every push to `main`. The data pipeline doesn't run in CI: the generated files in
+deploys `web/dist` on every push to `main`. The site moved from `london-home-map` in December 2026; a one-page repo of
+that name forwards the old address, settings included. The data pipeline doesn't run in CI: the generated files in
 `web/public/data/<city>/` are committed. To refresh the data, run `make data CITY=<city>` locally, commit that folder and push.
 
 ## How it works
@@ -45,8 +55,9 @@ The app is a small framework with one folder per city:
 - Every city publishes `areas.geojson` (one polygon per area, with `id`, `name`, `lon`/`lat`, tags and every metric
   column), `meta.json` and `search.json`, plus any extra files its config uses (London: `lines.geojson`, `schools.geojson`,
   `school_details.json`).
-- The web app is one page per city: `index.html` is London (so its address never changes); other cities get their own
-  folder, for example `rio/index.html`, and are added to the build in `web/vite.config.ts`.
+- The web app is one page per city, each in its own folder (`london/index.html`, `rio/index.html`), listed in
+  `web/src/cities/index.ts`, which drives both the build and the city switcher. The root `index.html` only forwards to
+  a city (`web/src/root.ts`).
 - `web/src/core/city.ts` documents the `CityConfig` contract. London's config, in `web/src/cities/london/config.ts`, is
   the full example.
 
@@ -57,7 +68,8 @@ The app is a small framework with one folder per city:
 | `cities.london.stations` | Fetches stations from the TfL API. It merges interchanges (hub code, or same name within 250 m) and keeps those inside Greater London. |
 | `homemap.osm` | Reads the city's Geofabrik extract. It produces the walking network (same rules as OSMnx `walk`), public green space and amenities. |
 | `homemap.catchments` | Runs a multi-source Dijkstra search from the station point and its entrances, 15 min × 80 m/min = 1.2 km along streets. The reached streets (partial edges included) are buffered by 40 m, merged and simplified. |
-| `cities.london.metrics.*`, `homemap.metrics.amenities` | Compute the per-catchment metrics below. |
+| `cities.london.metrics.*`, `homemap.metrics.amenities` | Compute the per-catchment measures below. |
+| `homemap.metrics.groups` | Combines measures into the app's factors (config `groups`): each measure's percentile among the stations, averaged. |
 | `homemap.export` | Writes `areas.geojson` and `meta.json` to `web/public/data/london`. |
 | `cities.london.extras` | Writes the rail lines and the schools layer. |
 | `homemap.search` | Builds the search index: OpenStreetMap place names, plus London's postcode districts and sectors (Code-Point Open) and all state schools. |
@@ -78,6 +90,38 @@ The app is a small framework with one folder per city:
 | London character | VOA council tax stock of properties (build period per LSOA, ONS boundaries); planning.data.gov.uk conservation areas; OpenStreetMap brand tags | How established rather than newly built: half from the age of the homes (share built before 1945 for, since 2000 against, area-weighted from LSOAs), a quarter from the share of the walk in conservation areas, a quarter from the share of independent cafés, restaurants, pubs and bars. Each part is a percentile across stations. |
 
 If a catchment has fewer than 2 rated schools, the school metrics use the nearest 3 within 2 km.
+
+The app shows seven factors: Safety, Schools (primary and secondary), Affordability, Green & clean air (green space
+and air quality), Convenience (amenities and the city centre), Commute and London character. A combined factor
+averages its two measures' percentiles, and the station card shows each measure on its own line.
+
+**Rio pipeline** (`pipeline/cities/rio/config.yaml` lists the steps and documents every source). Each step caches its output in `data/rio/interim`.
+
+| Step | What it does |
+|---|---|
+| `cities.rio.bairros` | The city's 167 bairros (IPP) and the 13,782 census tracts of 2022 (IBGE, via the city GIS). Tracts with at least 1,000 residents per km² form each bairro's lived-in footprint; label points sit inside it. |
+| `cities.rio.osm_clip`, `homemap.osm`, `cities.rio.osm_extra` | Cut the city from Geofabrik's south-east Brazil extract with osmium (no ready-made extract covers the whole city), then green space, amenities, beaches, schools and rail/BRT lines. |
+| `cities.rio.rail_gtfs` | An approximate GTFS for Metrô, SuperVia and VLT, which publish no timetables: stations from the city's maps in running order, typical off-peak headways and average speeds (config `rail`). |
+| `cities.rio.metrics.*` | The per-bairro metrics below. |
+| `homemap.export`, `cities.rio.extras`, `homemap.search` | `areas.geojson`, `meta.json`, the lines overlay, the international schools layer and the search index. |
+
+Most Rio figures are worked out per census tract and averaged per bairro weighted by residents, so a bairro that is
+mostly forest, massif or lagoon (Alto da Boa Vista, Barra) is described by where its people live.
+
+The app has six factors. Four combine two measures each: every measure is ranked among the bairros and the two
+percentiles are averaged (`cities.rio.metrics.groups`), and the bairro card shows both measures.
+
+| Factor | Measures | Sources |
+|---|---|---|
+| Safety | Weighted crimes per 1,000 residents, each tract taking its precinct's rate (left out for the 21 bairros where most residents live in favelas); shootings a year within 500 m of where people live | ISP-RJ monthly records by police precinct (CISP), 12 months; Fogo Cruzado, 24 months |
+| Affordability | R$/m² to buy (bairros with 10+ sales) or rent, switchable. Rent is published for about 30 bairros; the rest are estimated from sale price (a log-log fit on the published ones, leave-one-out error 12% median) | City ITBI records (sales, 24 months); QuintoAndar/Imovelweb rent index (`pipeline/cities/rio/data/rent.csv`) |
+| Schools | One kind at a time, switchable. International: travel time to the nearest of ten. Private: private primary/secondary schools in the bairro and its neighbours per km² lived in. Public: pupil-weighted IDEB, years 1–5 and 6–9, each against the city mean | OpenStreetMap positions of the schools listed in the config; INEP Censo Escolar 2024; INEP IDEB 2023 by school |
+| Beach & green | Travel time to the nearest ocean beach; share of the footprint plus 500 m that is public green space | OpenStreetMap (beaches listed in the config) |
+| Convenience | log(1 + weighted amenities per km² of footprint); travel time to Carioca | OpenStreetMap |
+| Heat & hazards | Median summer land surface temperature where people live; share of residents in high (1) or medium (½) flood and landslide risk areas | Landsat 8/9 (Planetary Computer); CPRM flood susceptibility (2017); GeoRio landslide susceptibility |
+
+Travel times come from r5py on OpenStreetMap, the city's bus and BRT GTFS and the approximate rail feed, from
+resident-weighted origins in each bairro: public transport or walking leaving 13:00 on a weekday, or free-flow car.
 
 **Web app** (`web/`): Vite, TypeScript and MapLibre GL on the OpenFreeMap basemap. No server and no API keys.
 
@@ -103,6 +147,21 @@ Every factor has an “i” next to it in the app with a short note on how it's 
 - Primary school quality uses Ofsted, not KS2 results. School-level KS2 data is only on the Find and Compare Schools site, which blocks scripted downloads.
 - Journey times are for one fixed weekday (09:00 for commutes, 13:00 for the centre) and start at the station, so they don't include the walk to it.
 
+Rio:
+
+- Crime is only published per police precinct (42 in the city), so bairros in a precinct share its rate, and
+  per-resident rates are high in commercial bairros with few residents (Centro, Lapa). Police records miss most crime
+  where armed groups are in control (Rocinha's precinct records 1/75 of the city's robbery rate), so Safety leaves out
+  the 21 bairros where most residents live in favela tracts; Shootings covers them. Militia areas see fewer shootings
+  than their control would suggest.
+- Big bairros (Barra, Jacarepaguá, Campo Grande, Guaratiba) are averaged as one area, and favelas inside formal bairros
+  disappear into the average.
+- Rents are only published for about 30 bairros, from a commercial index's lists. The rest are estimated from sale
+  prices: too low where flats are small or let short-term (Centro, Santa Teresa), too high where they're big (Lagoa).
+- Metrô, SuperVia and VLT times come from an approximate timetable; car times ignore traffic. Ferries aren't routed,
+  so Paquetá has no travel times, and trips over 2½ hours count as unreachable (Grumari to Centro).
+- OpenStreetMap is less complete in the Zona Norte, the Zona Oeste and favelas, which lowers their amenity counts.
+
 ## Data licences
 
 - Contains public sector information licensed under the Open Government Licence v3.0: Police.uk, DfE (GIAS, KS4),
@@ -114,3 +173,14 @@ Every factor has an “i” next to it in the app with a short note on how it's 
 - Map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL). The green space, amenity,
   place name and independent-shop figures are derived from OpenStreetMap and are shared under the ODbL too.
 - Basemap: OpenFreeMap (OpenMapTiles schema).
+
+Rio:
+
+- Prefeitura da Cidade do Rio de Janeiro / Instituto Pereira Passos (data.rio, ODbL): bairros, census tracts as
+  republished by the city, ITBI transactions, station and line maps, GeoRio landslide susceptibility, CPRM flood
+  susceptibility as hosted by the city.
+- IBGE Censo Demográfico 2022. INEP: Censo Escolar 2024 microdata, IDEB 2023. ISP-RJ (Instituto de Segurança Pública).
+- Shootings: Instituto Fogo Cruzado (fogocruzado.org.br). Its API needs an approved account: set `FOGO_CRUZADO_EMAIL`
+  and `FOGO_CRUZADO_PASSWORD` before `make data CITY=rio`. Only per-bairro totals are published.
+- SMTR (Secretaria Municipal de Transportes) GTFS. Rents: Índice de Aluguel QuintoAndar/Imovelweb (published figures).
+- Landsat 8/9 courtesy of the U.S. Geological Survey, via Microsoft Planetary Computer.

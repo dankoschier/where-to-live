@@ -17,10 +17,16 @@ export interface CityConfig {
   nouns: { one: string; many: string };
   /** initial view [west, south, east, north] */
   bounds: [number, number, number, number];
+  /** how far out people can zoom (default 9); lower it for a city too wide to fit a phone at 9 */
+  minZoom?: number;
   /** true when areas overlap (London's walking catchments); then the best one is drawn on top */
   areasOverlap: boolean;
   /** factors, in a fixed order: the URL stores weights by position, so only ever append */
   metrics: MetricDef[];
+  /** URL hash parameter for the weights, "w" if not set; a new one marks a new list of factors */
+  weightsKey?: string;
+  /** rewrites links made for an older list of factors before they are read (London: ten factors became seven) */
+  upgradeHash?(params: URLSearchParams): void;
   /** segmented controls whose value metrics and limits read from state.options */
   options: OptionDef[];
   /** "Rule out" sliders: areas above the threshold are greyed out and leave the ranking */
@@ -59,6 +65,16 @@ export interface CityConfig {
   init?(data: { lines: GeoJSON.FeatureCollection | null; meta: Meta }): void;
 }
 
+/** One city in the build, for the city switcher (see src/cities/index.ts). */
+export interface CityLink {
+  /** the CityConfig id */
+  id: string;
+  /** short name on the switcher: "London", "Rio" */
+  name: string;
+  /** the city's page folder relative to the site root: "" for the root, "rio/" */
+  path: string;
+}
+
 export interface MetricDef {
   key: string;
   label: string;
@@ -69,6 +85,7 @@ export interface MetricDef {
   better: "higher" | "lower";
   defaultWeight: number;
   value(area: Area, state: State): number | null;
+  /** the area card's text under the bar; "\n" starts a new line (e.g. one per measure of a combined factor) */
   describe(area: Area, state: State, meta: Meta): string;
 }
 

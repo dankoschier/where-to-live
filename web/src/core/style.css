@@ -1,6 +1,19 @@
 /* Where should we live? — one family (Atkinson Hyperlegible Next, chosen for legibility).
    Controls stay neutral ink; colour is reserved for data (map fill, score swatches, percentile bars). */
 
+/* switching city loads the other page; supporting browsers cross-fade, and the panel and legend stay in place */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+#panel {
+  view-transition-name: panel;
+}
+#legend {
+  view-transition-name: legend;
+}
+
 :root {
   color-scheme: light;
   --page: #f2f3f0;
@@ -138,6 +151,34 @@ p {
 .panel-head p {
   margin: 10px 0 6px;
   color: var(--ink-2);
+}
+
+/* city switcher: same look as the segmented controls, but links between the cities' pages */
+.city-switch {
+  display: inline-flex;
+  gap: 2px;
+  margin: 0 0 14px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--surface-2);
+}
+.city-switch a {
+  padding: 5px 14px;
+  border-radius: 8px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.2;
+  text-decoration: none;
+}
+.city-switch a:hover {
+  color: var(--ink);
+}
+.city-switch a[aria-current="page"] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 680;
+  box-shadow: 0 1px 2px rgba(27, 21, 48, 0.12), 0 0 0 1px var(--rule);
+  cursor: default;
 }
 
 #panel section {
@@ -365,8 +406,8 @@ p {
 .meter {
   display: flex;
   align-items: flex-end;
-  gap: 4px;
-  width: 108px;
+  gap: 2px;
+  width: 100px;
   height: 28px;
   padding: 2px 0;
   cursor: pointer;
@@ -379,11 +420,6 @@ p {
   background: var(--track);
   transition: background-color 0.12s;
 }
-.meter i:nth-child(1) { height: 6px; }
-.meter i:nth-child(2) { height: 10px; }
-.meter i:nth-child(3) { height: 14px; }
-.meter i:nth-child(4) { height: 18px; }
-.meter i:nth-child(5) { height: 22px; }
 .meter:hover i:not(.on) {
   background: var(--track-hover);
 }
@@ -915,19 +951,14 @@ details summary {
 .pips {
   display: inline-flex;
   align-items: flex-end;
-  gap: 2px;
+  gap: 1px;
   height: 10px;
 }
 .pips i {
-  width: 3px;
+  width: 2px;
   border-radius: 1px;
   background: var(--track);
 }
-.pips i:nth-child(1) { height: 4px; }
-.pips i:nth-child(2) { height: 5.5px; }
-.pips i:nth-child(3) { height: 7px; }
-.pips i:nth-child(4) { height: 8.5px; }
-.pips i:nth-child(5) { height: 10px; }
 .pips i.on {
   background: var(--accent);
 }
@@ -955,6 +986,7 @@ details summary {
   font-size: var(--t-sm);
   line-height: 1.4;
   color: var(--ink-2);
+  white-space: pre-line; /* a factor made of several measures gives one line each */
 }
 
 .schools-block {

@@ -1,11 +1,12 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
+import { CITIES } from "./src/cities";
 
-// One page per city. Each page boots the shared app (src/core/boot.ts) with its city config.
-// London stays at the site root so its URL never changes. Add a city to the build once its data
-// is published (web/public/data/<city>/), e.g. rio: resolve(__dirname, "rio/index.html").
+// One page per city, from the list in src/cities/index.ts (/london/, /rio/). Each page boots the shared app
+// (src/core/boot.ts) with its city config. The root page only sends visitors on to a city (src/root.ts).
 const pages = {
-  london: resolve(__dirname, "index.html"),
+  root: resolve(__dirname, "index.html"),
+  ...Object.fromEntries(CITIES.map((c) => [c.id, resolve(__dirname, c.path, "index.html")])),
 };
 
 export default defineConfig({

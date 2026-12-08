@@ -1,7 +1,7 @@
 [project]
-name = "lhm"
+name = "where-to-live"
 version = "0.1.0"
-description = "Data pipeline for the London Home Map"
+description = "Data pipeline for Where should we live? (London, Rio de Janeiro)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "geopandas>=1.0",
@@ -10,6 +10,7 @@ dependencies = [
     "planetary-computer>=1.0.0",
     "pyarrow>=15",
     "pystac-client>=0.9.1",
+    "python-calamine>=0.10.0",
     "pyyaml>=6",
     "r5py>=1.1.7",
     "rasterio>=1.5.2",
