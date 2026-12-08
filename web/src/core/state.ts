@@ -1,6 +1,6 @@
 import type { CityConfig } from "./city";
 import { isPalette } from "./theme";
-import type { State } from "./types";
+import { MAX_WEIGHT, type State } from "./types";
 
 export function defaultState(city: CityConfig): State {
   return {
@@ -26,7 +26,7 @@ export function readHash(city: CityConfig): State {
   city.upgradeHash?.(params);
   const w = params.get(city.weightsKey ?? "w")?.split(",").map(Number);
   // links made before a factor existed have fewer weights; the new ones keep their defaults
-  if (w && w.length <= city.metrics.length && w.every((x) => Number.isFinite(x) && x >= 0 && x <= 5)) {
+  if (w && w.length <= city.metrics.length && w.every((x) => Number.isInteger(x) && x >= 0 && x <= MAX_WEIGHT)) {
     w.forEach((x, i) => (state.weights[city.metrics[i].key] = x));
   }
   for (const o of city.options) {

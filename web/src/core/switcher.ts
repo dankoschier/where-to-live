@@ -2,6 +2,24 @@ import type { CityLink } from "./city";
 import { el } from "./dom";
 
 const key = (id: string) => `homemap:link:${id}`;
+const LAST = "homemap:last";
+
+/** The city this device used last, which the site root opens. */
+export function lastCity(): string | null {
+  try {
+    return localStorage.getItem(LAST);
+  } catch {
+    return null;
+  }
+}
+
+export function rememberCity(id: string) {
+  try {
+    localStorage.setItem(LAST, id);
+  } catch {
+    // blocked storage: the site root opens London
+  }
+}
 
 /** The view (weights, limits, selection) last seen in a city, so switching back restores it. */
 function remembered(id: string): string {

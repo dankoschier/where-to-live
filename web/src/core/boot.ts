@@ -12,7 +12,7 @@ import { scoreAreas } from "./scoring";
 import { Search, searchItem, type SearchItem } from "./search";
 import { PHONE, Sheet } from "./sheet";
 import { readHash, writeHash } from "./state";
-import { citySwitcher } from "./switcher";
+import { citySwitcher, rememberCity } from "./switcher";
 import { rampColour, setPalette, textOn, theme } from "./theme";
 import type { Area, Meta, Scored, State } from "./types";
 
@@ -34,7 +34,10 @@ export function boot(city: CityConfig, opts: BootOptions) {
 }
 
 async function run(city: CityConfig, opts: BootOptions) {
-  document.title = city.title;
+  // tabs cut titles short, so the city's name goes first
+  const name = opts.cities.find((c) => c.id === city.id)?.name;
+  document.title = name ? `${name} – ${city.title}` : city.title;
+  rememberCity(city.id);
   // each city's data sits in data/<id>/ under the site root
   const dataUrl = (file: string) => `${opts.root}data/${city.id}/${file}`;
   const load = async <T,>(file: string): Promise<T> => {

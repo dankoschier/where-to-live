@@ -85,7 +85,7 @@ export const METRICS: MetricDef[] = [
       "Street crimes recorded by the Met and City of London police in the last 12 months, per km² of the walk. Violence, robbery and burglary count three times; shoplifting doesn't count. Busy centres look worse partly because of crowds, not residents' risk.",
     label: "Safety",
     better: "lower",
-    defaultWeight: 3,
+    defaultWeight: 6,
     value: (s) => num(s.crime_weighted_per_km2),
     describe: (s) =>
       `${fmtInt(num(s.crime_count_per_km2) ?? 0)} crimes per km² a year, ${fmtInt(num(s.crime_violent_per_km2) ?? 0)} violent, ${count(s.crime_burglary_per_km2, "burglary", "burglaries")}`,
@@ -95,7 +95,7 @@ export const METRICS: MetricDef[] = [
     about: `Two measures, both for state schools inside the walk and weighted by pupils. Primary: average Ofsted rating, with new report cards and older grades put on one 1–5 scale. Secondary: average GCSE Attainment 8. With fewer than 2 schools inside, the nearest 3 within 2 km are used. ${COMBINED}`,
     label: "Schools",
     better: "higher",
-    defaultWeight: 2,
+    defaultWeight: 4,
     value: (s) => num(s.schools_score),
     describe: (s) => lines(primary(s), secondary(s)),
   },
@@ -105,7 +105,7 @@ export const METRICS: MetricDef[] = [
       "Median sale price over the last 24 months (HM Land Registry), for flats, houses or all homes as chosen under \u201cCompare prices of\u201d. Cheaper scores better.",
     label: "Affordability",
     better: "lower",
-    defaultWeight: 3,
+    defaultWeight: 6,
     value: (s, st) => priceOf(s, (st.options.priceType as PriceType)),
     describe: (s, st) => {
       const n = num(s[`price_${(st.options.priceType as PriceType)}_n`]) ?? 0;
@@ -119,7 +119,7 @@ export const METRICS: MetricDef[] = [
     label: "Green & clean air",
     phrase: "green space and clean air",
     better: "higher",
-    defaultWeight: 2,
+    defaultWeight: 4,
     value: (s) => num(s.outdoors_score),
     describe: (s) => lines(green(s), air(s)),
   },
@@ -129,7 +129,7 @@ export const METRICS: MetricDef[] = [
     label: "Convenience",
     phrase: "shops nearby and getting into town",
     better: "higher",
-    defaultWeight: 2,
+    defaultWeight: 4,
     value: (s) => num(s.convenience_score),
     describe: (s, _st, meta) => lines(amenities(s), centre(s, meta)),
   },
@@ -139,7 +139,7 @@ export const METRICS: MetricDef[] = [
       "Fastest TfL Journey Planner route from the station to each office, arriving 09:00 on a weekday, by public transport or on foot. The two are combined as the average or the longer one (setting below). The walk to the station isn't included.",
     label: "Commute",
     better: "lower",
-    defaultWeight: 4,
+    defaultWeight: 8,
     value: (s, st) => commuteMinutes(s, (st.options.commuteMode as CommuteMode)),
     describe: (s, _st, meta) => {
       const part = (k: "a" | "b", fallback: string) => {
@@ -158,7 +158,7 @@ export const METRICS: MetricDef[] = [
     label: "London character",
     phrase: "London character",
     better: "higher",
-    defaultWeight: 3,
+    defaultWeight: 6,
     value: (s) => num(s.character_index),
     describe: (s) => {
       const pct = (v: unknown) => `${Math.round((num(v) ?? 0) * 100)}%`;
@@ -175,9 +175,10 @@ export const METRICS: MetricDef[] = [
 
 
 /**
- * Links from before the grouping stored ten weights under "w": safety, primary, secondary, affordability, green,
- * air, amenities, commute, centre, character (shorter lists predate the later factors, which had these defaults).
- * A combined factor takes the larger of its two old weights.
+ * Links from before the grouping stored ten weights from 0 to 5 under "w": safety, primary, secondary,
+ * affordability, green, air, amenities, commute, centre, character (shorter lists predate the later factors, which
+ * had these defaults). A combined factor takes the larger of its two old weights, and every weight is doubled for
+ * the 0-10 scale.
  */
 const OLD_DEFAULTS = [3, 2, 2, 3, 2, 1, 2, 4, 2, 3];
 
@@ -189,5 +190,6 @@ export function upgradeHash(params: URLSearchParams): void {
   const w = old.split(",").map(Number);
   if (w.length > OLD_DEFAULTS.length || !w.every((x) => Number.isFinite(x) && x >= 0 && x <= 5)) return;
   const o = OLD_DEFAULTS.map((d, i) => w[i] ?? d);
-  params.set("f", [o[0], Math.max(o[1], o[2]), o[3], Math.max(o[4], o[5]), Math.max(o[6], o[8]), o[7], o[9]].join(","));
+  const f = [o[0], Math.max(o[1], o[2]), o[3], Math.max(o[4], o[5]), Math.max(o[6], o[8]), o[7], o[9]];
+  params.set("f", f.map((x) => x * 2).join(","));
 }

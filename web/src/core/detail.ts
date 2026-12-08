@@ -3,7 +3,7 @@ import { el } from "./dom";
 import { listJoin, ordinal } from "./format";
 import { infoButton } from "./info";
 import { rampColour, textOn, type MapTheme } from "./theme";
-import type { Area, Meta, Scored, State } from "./types";
+import { MAX_WEIGHT, type Area, type Meta, type Scored, type State } from "./types";
 
 /** One sentence on what stands out, among the factors that currently count. */
 function summary(metrics: MetricDef[], scored: Scored, state: State): string {
@@ -49,8 +49,10 @@ export class Detail {
     for (const m of this.city.metrics) {
       const p = scored.pct[m.key];
       const weight = state.weights[m.key];
-      const pips = el("span", { class: "pips", title: weight ? `Counts ${weight} of 5` : "Switched off", "aria-hidden": "true" });
-      for (let i = 0; i < 5; i++) pips.append(el("i", { class: i < weight ? "on" : undefined }));
+      const pips = el("span", { class: "pips", title: weight ? `Counts ${weight} of ${MAX_WEIGHT}` : "Switched off", "aria-hidden": "true" });
+      for (let i = 0; i < MAX_WEIGHT; i++) {
+        pips.append(el("i", { class: i < weight ? "on" : undefined, style: `height: ${3 + (i * 7) / (MAX_WEIGHT - 1)}px` }));
+      }
       rows.append(
         el(
           "div",

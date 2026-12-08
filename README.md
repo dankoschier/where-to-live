@@ -1,9 +1,12 @@
-# Home Map: London and Rio de Janeiro
+# Where should we live?
 
-Interactive maps scored on what matters to you. You set how much each factor matters (0–5 bars each), and the map, the ranking and the area details update instantly.
+Interactive maps of where to live, scored on what matters to you, at https://dankoschier.github.io/where-to-live/. You set how much each factor matters (0 to 10 bars each), and the map, the ranking and the area details update instantly.
 
-- **London** (site root): everywhere within a 15-minute walk of London's 389 Tube, Overground, Elizabeth line and DLR stations.
+- **London** (`/london/`): everywhere within a 15-minute walk of London's 389 Tube, Overground, Elizabeth line and DLR stations.
 - **Rio de Janeiro** (`/rio/`): all 167 bairros of the city, each described by where its residents live.
+
+A switcher at the top of the panel moves between the cities, and each keeps its own settings. The bare address opens the
+city used last on that device (London the first time).
 
 ## Quick start
 
@@ -11,7 +14,7 @@ Interactive maps scored on what matters to you. You set how much each factor mat
 brew install uv           # Python env manager (the pipeline pins Python 3.12)
 cd web && npm install && cd ..
 make data                 # London: downloads open data and builds web/public/data/london (cached after the first run)
-make dev                  # http://localhost:5173 (Rio at /rio/)
+make dev                  # http://localhost:5173 (opens /london/; Rio at /rio/)
 ```
 
 Rio: `make data CITY=rio` also needs `brew install osmium-tool openjdk@21` (clipping the OSM extract, and Java 21 for the
@@ -31,7 +34,8 @@ destinations:
 ## Publishing (GitHub Pages)
 
 The site is static, so GitHub Pages hosts it. `.github/workflows/pages.yml` runs the web tests, builds `web/` and
-deploys `web/dist` on every push to `main`. The data pipeline doesn't run in CI: the generated files in
+deploys `web/dist` on every push to `main`. The site moved from `london-home-map` in December 2026; a one-page repo of
+that name forwards the old address, settings included. The data pipeline doesn't run in CI: the generated files in
 `web/public/data/<city>/` are committed. To refresh the data, run `make data CITY=<city>` locally, commit that folder and push.
 
 ## How it works
@@ -51,8 +55,9 @@ The app is a small framework with one folder per city:
 - Every city publishes `areas.geojson` (one polygon per area, with `id`, `name`, `lon`/`lat`, tags and every metric
   column), `meta.json` and `search.json`, plus any extra files its config uses (London: `lines.geojson`, `schools.geojson`,
   `school_details.json`).
-- The web app is one page per city: `index.html` is London (so its address never changes); other cities get their own
-  folder, for example `rio/index.html`, and are added to the build in `web/vite.config.ts`.
+- The web app is one page per city, each in its own folder (`london/index.html`, `rio/index.html`), listed in
+  `web/src/cities/index.ts`, which drives both the build and the city switcher. The root `index.html` only forwards to
+  a city (`web/src/root.ts`).
 - `web/src/core/city.ts` documents the `CityConfig` contract. London's config, in `web/src/cities/london/config.ts`, is
   the full example.
 

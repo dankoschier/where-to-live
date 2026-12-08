@@ -66,7 +66,7 @@ export const METRICS: MetricDef[] = [
     label: "Safety",
     about: `Two measures. Crimes recorded by the state police (ISP) in the last 12 months per 1,000 residents, weighted: violent deaths, rape and robbery from homes count three times, street and vehicle robbery twice, thefts once. ISP only publishes per police precinct (42 in the city), so bairros in a precinct share its rate. And shootings logged by Fogo Cruzado in the last 24 months within 500 m of where people live, from residents, the press and the police: police operations, disputes between armed groups, robberies. Police records miss most crime where armed groups are in control (Rocinha's precinct records 1/75 of the city's robbery rate), so in the 21 bairros where most residents live in favelas only shootings count. Areas run by militias see fewer shootings than their control would suggest. ${COMBINED}`,
     better: "higher",
-    defaultWeight: 3,
+    defaultWeight: 6,
     value: (a) => num(a.safety_score),
     describe: (a) => lines(crime(a), shootings(a)),
   },
@@ -76,7 +76,7 @@ export const METRICS: MetricDef[] = [
     about:
       "Buying: price per m² from the city's ITBI (property transfer tax) records of residential sales over the last 24 months, total value over total floor area. Renting: average asking rent per m² from the QuintoAndar/Imovelweb rent index, which only covers about 30 bairros; the rest show no rent. Cheaper scores better. Switch under “Homes to”.",
     better: "lower",
-    defaultWeight: 3,
+    defaultWeight: 6,
     value: (a, st) => priceOf(a, tenureOf(st)),
     describe: (a, st) => {
       const t = tenureOf(st);
@@ -95,7 +95,7 @@ export const METRICS: MetricDef[] = [
     phrase: "schools",
     about: `Pick the kind of school under “Schools”. International: time to the nearest of ten international schools (British, American, French, German, Chinese and international curricula). ${TRAVEL_NOTE} Private: Brazilian private schools teaching primary or secondary years in the bairro and the bairros next to it (2024 school census), per km² of where people live in them; there is no open quality measure for private schools. Public: IDEB 2023, Brazil's school quality index, of the public schools in the bairro, weighted by pupils, early years (1st–5th) and later years (6th–9th) each compared with the city average; with fewer than 2 rated schools, neighbouring bairros are included.`,
     better: "higher",
-    defaultWeight: 2,
+    defaultWeight: 4,
     value: (a, st) => {
       const t = schoolOf(st);
       return num(a[t === "intl" ? `schools_intl_${travelOf(st)}_score` : `schools_${t}_score`]);
@@ -108,7 +108,7 @@ export const METRICS: MetricDef[] = [
     phrase: "the beach and green space",
     about: `Two measures. Time to the nearest ocean beach people swim at, from Leme to Grumari (Guanabara Bay beaches such as Flamengo and Botafogo don't count). And the share of land within a 500 m walk of where people live that is public parks, squares, woods or forest (OpenStreetMap). ${COMBINED} ${TRAVEL_NOTE}`,
     better: "higher",
-    defaultWeight: 2,
+    defaultWeight: 4,
     value: (a, st) => num(a[`outdoors_${travelOf(st)}_score`]),
     describe: (a, st) => {
       const park = a.biggest_park ? `, biggest is ${a.biggest_park} (${fmtInt(num(a.biggest_park_ha) ?? 0)} ha)` : "";
@@ -121,7 +121,7 @@ export const METRICS: MetricDef[] = [
     phrase: "convenience",
     about: `Two measures. Supermarkets, cafés, restaurants, bars and botecos, gyms, pharmacies and clinics (OpenStreetMap) per km² of where people live, supermarkets counting double, on a log scale; OpenStreetMap is less complete in the Zona Norte, the Zona Oeste and favelas. And the time to Centro (Carioca). ${COMBINED} ${TRAVEL_NOTE}`,
     better: "higher",
-    defaultWeight: 2,
+    defaultWeight: 4,
     value: (a, st) => num(a[`convenience_${travelOf(st)}_score`]),
     describe: (a, st) =>
       lines(
@@ -135,7 +135,7 @@ export const METRICS: MetricDef[] = [
     phrase: "climate risk",
     about: `Two measures. Summer land surface temperature where people live, from Landsat 8/9 images of clear days (median of the scenes); ground temperature runs far above air temperature, but its pattern shows which areas bake: dense, treeless streets far from the sea. And how much of where people live lies in mapped flood-prone (CPRM, 2017) or landslide-prone (GeoRio) areas, high susceptibility counting fully and medium half. ${COMBINED}`,
     better: "higher",
-    defaultWeight: 2,
+    defaultWeight: 4,
     value: (a) => num(a.climate_score),
     describe: (a) =>
       lines(

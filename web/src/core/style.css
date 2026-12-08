@@ -406,8 +406,8 @@ p {
 .meter {
   display: flex;
   align-items: flex-end;
-  gap: 4px;
-  width: 108px;
+  gap: 2px;
+  width: 100px;
   height: 28px;
   padding: 2px 0;
   cursor: pointer;
@@ -420,11 +420,6 @@ p {
   background: var(--track);
   transition: background-color 0.12s;
 }
-.meter i:nth-child(1) { height: 6px; }
-.meter i:nth-child(2) { height: 10px; }
-.meter i:nth-child(3) { height: 14px; }
-.meter i:nth-child(4) { height: 18px; }
-.meter i:nth-child(5) { height: 22px; }
 .meter:hover i:not(.on) {
   background: var(--track-hover);
 }
@@ -956,19 +951,14 @@ details summary {
 .pips {
   display: inline-flex;
   align-items: flex-end;
-  gap: 2px;
+  gap: 1px;
   height: 10px;
 }
 .pips i {
-  width: 3px;
+  width: 2px;
   border-radius: 1px;
   background: var(--track);
 }
-.pips i:nth-child(1) { height: 4px; }
-.pips i:nth-child(2) { height: 5.5px; }
-.pips i:nth-child(3) { height: 7px; }
-.pips i:nth-child(4) { height: 8.5px; }
-.pips i:nth-child(5) { height: 10px; }
 .pips i.on {
   background: var(--accent);
 }

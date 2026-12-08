@@ -3,9 +3,8 @@ import { el } from "./dom";
 import { infoButton } from "./info";
 import { PHONE } from "./sheet";
 import { PALETTES, currentMode, rampColour, rampGradient, textOn, type PaletteId } from "./theme";
-import type { Area, Meta, Scored, State } from "./types";
+import { MAX_WEIGHT, type Area, type Meta, type Scored, type State } from "./types";
 
-const MAX_WEIGHT = 5;
 
 export interface PanelHandlers {
   onChange(patch: Partial<State>): void;
@@ -26,11 +25,12 @@ function segmented(name: string, options: [string, string][], value: string, onP
 }
 
 /**
- * Importance as five bars of rising height. Click or drag to set; clicking the top filled bar
- * again switches the factor off. Keyboard: arrows, Home/End, or the digits 0-5.
+ * Importance as ten bars of rising height. Click or drag to set; clicking the top filled bar
+ * again switches the factor off. Keyboard: arrows, Home/End, or the digits 0-9 (End for 10).
  */
 function meter(label: string, value: number, row: HTMLElement, onPick: (v: number) => void) {
-  const bars = Array.from({ length: MAX_WEIGHT }, () => el("i"));
+  // a staircase of bars, each a little taller than the last
+  const bars = Array.from({ length: MAX_WEIGHT }, (_, i) => el("i", { style: `height: ${6 + (i * 18) / (MAX_WEIGHT - 1)}px` }));
   const root = el(
     "div",
     { class: "meter", role: "slider", tabindex: 0, "aria-label": `How much ${label.toLowerCase()} matters`, "aria-valuemin": 0, "aria-valuemax": MAX_WEIGHT },
@@ -70,7 +70,7 @@ function meter(label: string, value: number, row: HTMLElement, onPick: (v: numbe
   });
   root.addEventListener("keydown", (e) => {
     const keys: Record<string, number> = { ArrowRight: v + 1, ArrowUp: v + 1, ArrowLeft: v - 1, ArrowDown: v - 1, Home: 0, End: MAX_WEIGHT };
-    const next = /^[0-5]$/.test(e.key) ? Number(e.key) : keys[e.key];
+    const next = /^[0-9]$/.test(e.key) ? Number(e.key) : keys[e.key];
     if (next === undefined) return;
     e.preventDefault();
     set(next);

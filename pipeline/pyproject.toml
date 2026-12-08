@@ -1,7 +1,7 @@
 [project]
-name = "lhm"
+name = "where-to-live"
 version = "0.1.0"
-description = "Data pipeline for the London Home Map"
+description = "Data pipeline for Where should we live? (London, Rio de Janeiro)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "geopandas>=1.0",
