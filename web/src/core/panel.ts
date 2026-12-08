@@ -1,4 +1,4 @@
-import type { CityConfig } from "./city";
+import type { CityConfig, LimitDef } from "./city";
 import { el } from "./dom";
 import { infoButton } from "./info";
 import { PHONE } from "./sheet";
@@ -111,6 +111,8 @@ export class Panel {
   private legendMuted: HTMLElement;
   private countLine: HTMLElement;
   private paletteChips: [PaletteId, HTMLButtonElement][] = [];
+  /** limits that only apply in some states (`when`), shown only then */
+  private limitRows: [LimitDef, HTMLElement][] = [];
 
   constructor(
     host: HTMLElement,
@@ -195,9 +197,11 @@ export class Panel {
             "section",
             { "aria-labelledby": "h-limits" },
             el("h2", { id: "h-limits", text: "Rule out" }),
-            ...city.limits.map((l) =>
-              limitSlider(l.label, l.steps, state.limits[l.key], l.format, (v) => handlers.onChange({ limits: { ...state.limits, [l.key]: v } })),
-            ),
+            ...city.limits.map((l) => {
+              const row = limitSlider(l.label, l.steps, state.limits[l.key], l.format, (v) => handlers.onChange({ limits: { ...state.limits, [l.key]: v } }));
+              this.limitRows.push([l, row]);
+              return row;
+            }),
           )
         : null,
       el("section", { "aria-labelledby": "h-best" }, el("h2", { id: "h-best", text: "Best matches" }), this.countLine, this.rankList),
@@ -289,6 +293,7 @@ export class Panel {
     const anyScore = shown.some((s) => s.score != null);
     const outside = shown.filter((s) => !s.pass).length;
 
+    for (const [l, row] of this.limitRows) row.hidden = l.when != null && !l.when(this.state);
     this.legend.classList.toggle("empty", !anyScore);
     const [lo, mid, hi] = stops ?? [0, 0, 0];
     this.legendLo.textContent = Math.round(lo).toString();

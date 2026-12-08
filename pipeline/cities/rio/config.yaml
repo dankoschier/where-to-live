@@ -29,7 +29,7 @@ steps:
 export:
   areas: bairros.parquet         # id + polygon
   points: labels.parquet         # id + label point inside the lived-in part + name, zona, pop...
-  drop: [ap, rp, favela_share]   # used by the pipeline, not shown in the app
+  drop: [ap, rp]   # used by the pipeline, not shown in the app
   metrics: [crime, shootings, prices, schools, environment, amenities, risk, heat, travel, groups]
 
 search:
@@ -129,7 +129,9 @@ schools:
   # Python's certifi bundle lacks the ICP-Brasil chain).
   censo: "https://download.inep.gov.br/dados_abertos/microdados_censo_escolar_2024.zip"
   ideb: "https://download.inep.gov.br/ideb/resultados/divulgacao_{stage}_escolas_2023.zip"
-  municipal_points: "Educacao/SME/MapServer/1"   # municipal schools with lat/long (no INEP code)
+  municipal_points: "Educacao/SME/MapServer/1"   # municipal schools with lat/long, keyed by designation (no INEP code)
+  # the city's address locator (house-number points, then streets), for the other schools' census addresses
+  geocoder: "Geocode/Geocode_composto_SIURB/GeocodeServer"
   # International schools (foreign curriculum or international diploma), by their exact OpenStreetMap
   # name; the travel step takes their position from OSM and warns if a name goes missing.
   international:

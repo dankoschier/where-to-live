@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { scoreAreas } from "../../core/scoring";
-import { defaultState } from "../../core/state";
+import { defaultState, readHash, writeHash } from "../../core/state";
 import type { Area, State } from "../../core/types";
 import { rio } from "./config";
 
@@ -37,8 +37,9 @@ describe("Rio config", () => {
     const safety = rio.metrics.find((m) => m.key === "safety")!;
     const a = bairro(9, { crime_unrated: true, safety_score: 12, shootings_per_year: 4.75, shootings_police_per_year: 2.24, shootings_in_bairro: 13 });
     expect(safety.value(a, defaultState(rio))).toBe(12);
-    const [police, shots] = safety.describe(a, defaultState(rio), {} as never).split("\n");
+    const [police, shots, favela] = safety.describe({ ...a, favela_share: 0.79 }, defaultState(rio), {} as never).split("\n");
     expect(police).toMatch(/^Police records not used/);
+    expect(favela).toBe("79% of residents live in favelas (not part of the score)");
     expect(shots).toMatch(/^5 shootings a year within 500 m.*47% during police operations; 13 shootings in the bairro/);
   });
 
@@ -75,11 +76,46 @@ describe("Rio config", () => {
   });
 
   it("keeps bairros without a rent figure when limiting rent", () => {
-    const st = with_(only("safety"), {}, { maxRent: 50 });
+    const st = with_(only("safety"), { tenure: "rent" }, { maxRent: 50 });
     const scored = scoreAreas(areas, st, rio);
     expect(scored.find((s) => s.id === 1)!.pass).toBe(false);
     expect(scored.find((s) => s.id === 2)!.pass).toBe(true);
     expect(scored.find((s) => s.id === 3)!.pass).toBe(true);
+  });
+
+  it("applies only the price limit of the chosen tenure, keeping the other for later", () => {
+    // bairro 1: R$20,000/m² to buy, R$100/m² to rent
+    const st = with_(only("affordability"), {}, { maxBuy: 10000, maxRent: 120 });
+    expect(scoreAreas(areas, st, rio).find((s) => s.id === 1)!.pass).toBe(false);
+    expect(scoreAreas(areas, with_(st, { tenure: "rent" }), rio).find((s) => s.id === 1)!.pass).toBe(true);
+    const shown = (s: State) => rio.limits.filter((l) => !l.when || l.when(s)).map((l) => l.key);
+    expect(shown(st)).toEqual(["maxBuy", "maxShootings", "maxFavela", "maxCentre"]);
+    expect(shown(with_(st, { tenure: "rent" }))).toEqual(["maxRent", "maxShootings", "maxFavela", "maxCentre"]);
+  });
+
+  it("rules out bairros by shootings nearby and by favela residents, down to none", () => {
+    const b = [
+      bairro(1, { buy_m2: 1, shootings_per_year: 0.3, favela_share: 0 }),
+      bairro(2, { buy_m2: 1, shootings_per_year: 4.75, favela_share: 0.05 }),
+      bairro(3, { buy_m2: 1, shootings_per_year: 1.2, favela_share: 0.012 }),
+    ];
+    const pass = (limits: Record<string, number>) => scoreAreas(b, with_(only("affordability"), {}, limits), rio).map((s) => s.pass);
+    expect(pass({ maxShootings: 2 })).toEqual([true, false, true]);
+    // 0.05 is exactly 5%, not 5.000000000000001%
+    expect(pass({ maxFavela: 5 })).toEqual([true, true, true]);
+    expect(pass({ maxFavela: 0 })).toEqual([true, false, false]);
+  });
+
+  it("restores a favela limit of none from a link", () => {
+    let written = "";
+    Object.assign(globalThis, {
+      location: { hash: "#w=6,6,4,4,4,4&p=rent&t=transit&sc=intl&mr=60&ms=2&mf=0" },
+      history: { replaceState: (_s: unknown, _t: string, url: string) => (written = url) },
+    });
+    const st = readHash(rio);
+    expect(st.limits).toEqual({ maxBuy: null, maxRent: 60, maxShootings: 2, maxFavela: 0, maxCentre: null });
+    writeHash(rio, st);
+    expect(written).toBe("#w=6,6,4,4,4,4&p=rent&t=transit&sc=intl&mr=60&ms=2&mf=0");
   });
 
   it("hides bairros of a zone that is switched off", () => {

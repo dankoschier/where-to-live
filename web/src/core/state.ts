@@ -34,8 +34,10 @@ export function readHash(city: CityConfig): State {
     if (v != null && o.choices.some(([c]) => c === v)) state.options[o.key] = v;
   }
   for (const l of city.limits) {
-    const v = Number(params.get(l.hashKey));
-    if (v > 0) state.limits[l.key] = v;
+    const raw = params.get(l.hashKey);
+    const v = Number(raw);
+    // 0 is a real limit (e.g. no favela residents), so only a missing or malformed value means "no limit"
+    if (raw && Number.isFinite(v) && v >= 0) state.limits[l.key] = v;
   }
   state.showLines = params.get("l") === "1";
   const s = params.get("s");

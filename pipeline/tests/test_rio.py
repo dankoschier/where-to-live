@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import shapely
 
-from cities.rio.metrics.schools import bairro_matcher
+from cities.rio.metrics.schools import bairro_matcher, stages, tidy
 from cities.rio.rail_gtfs import ordered_stops
 from cities.rio.raster import Grid, resident_mean
 
@@ -79,3 +79,21 @@ def test_missing_rents_are_estimated_from_sale_prices():
     assert out["rent_m2"].tolist()[:4] == [10.0, 20.0, 40.0, 30.0]
     assert out["rent_estimated"].tolist() == [False, False, False, True, False]
     assert np.isnan(out["rent_m2"].iloc[4])  # no sale price, no estimate
+
+
+def test_school_census_names_and_addresses_read_naturally():
+    assert tidy("0204014 EM PRESIDENTE ARTHUR DA COSTA E SILVA", "municipal") == "Escola Municipal Presidente Arthur da Costa e Silva"
+    assert tidy("CE MEXICO", "state") == "Colégio Estadual México"
+    assert tidy("COL BARAO DE LUCENA LTDA-ME", "private") == "Colégio Barão de Lucena"
+    assert tidy("CENTRO REABILITACAO N S DA GLORIA", "private") == "Centro Reabilitação Nossa Senhora da Glória"
+    assert tidy("CIEP 432 ALBERTO CAVALCANTI", "state") == "CIEP 432 Alberto Cavalcanti"
+    # addresses: abbreviations, mixed case, a street called "A"
+    assert tidy("R MARQUES DE SAO VICENTE") == "Rua Marquês de São Vicente"
+    assert tidy("Av Nelson Cardoso") == "Avenida Nelson Cardoso"
+    assert tidy("RUA A") == "Rua A"
+
+
+def test_school_stages_from_census_flags():
+    assert stages(True, True, True, True) == "Nursery, years 1–9, secondary"
+    assert stages(False, False, True, False) == "Years 6–9"
+    assert stages(False, False, False, True) == "Secondary"

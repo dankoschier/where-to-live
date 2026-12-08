@@ -74,7 +74,7 @@ export class Detail {
       );
     }
 
-    const section = this.city.poi?.areaSection?.(s, poiCtx);
+    const section = this.city.poi?.areaSection?.(s, poiCtx, state);
     this.root.replaceChildren(
       close,
       el("h2", { text: s.name }),

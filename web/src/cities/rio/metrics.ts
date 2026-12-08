@@ -6,6 +6,9 @@ export type Tenure = "buy" | "rent";
 export type Travel = "transit" | "car";
 export type School = "intl" | "private" | "public";
 
+/** pupil-weighted mean IDEB 2023 of the city's public schools, years 1–5 and 6–9 (cities.rio.metrics.schools) */
+export const IDEB_CITY = { ai: 6.0, af: 5.2 };
+
 export const fmtReais = (v: number | null) => (v == null ? "n/a" : `R$${fmtInt(v)}`);
 export const fmtM2 = (v: number | null, tenure: Tenure) =>
   v == null ? "n/a" : tenure === "rent" ? `R$${v.toFixed(0)}/m² a month` : `R$${fmtInt(v)}/m²`;
@@ -15,11 +18,16 @@ export const travelOf = (st: State) => (st.options.travel as Travel) ?? "transit
 export const schoolOf = (st: State) => (st.options.school as School) ?? "intl";
 export const priceOf = (a: Area, tenure: Tenure) => num(a[tenure === "rent" ? "rent_m2" : "buy_m2"]);
 export const minutesTo = (a: Area, dest: "centre" | "beach" | "intl", mode: Travel) => num(a[`${dest}_${mode}_minutes`]);
+/** share of residents living in favela tracts (IBGE 2022), in % to one decimal so limits compare exactly */
+export const favelaPct = (a: Area) => {
+  const s = num(a.favela_share);
+  return s == null ? null : Math.round(s * 1000) / 10;
+};
 
 const pct = (v: unknown) => `${Math.round((num(v) ?? 0) * 100)}%`;
 const by = (mode: Travel) => (mode === "car" ? "by car" : "by public transport");
 /** the measures behind a combined factor, as one line each */
-const lines = (...parts: string[]) => parts.join("\n");
+const lines = (...parts: string[]) => parts.filter(Boolean).join("\n");
 
 function trip(a: Area, dest: "centre" | "beach" | "intl", st: State, what: (to: string) => string): string {
   const mode = travelOf(st);
@@ -46,6 +54,12 @@ function shootings(a: Area): string {
   return `${v < 1 ? v.toFixed(1) : Math.round(v)} shootings a year within 500 m of the average home${share}; ${count(num(a.shootings_in_bairro) ?? 0, "shooting")} in the bairro in 2 years`;
 }
 
+function favelas(a: Area): string {
+  const p = favelaPct(a);
+  if (p == null) return "";
+  return p === 0 ? "No residents in favelas" : `${p < 1 ? "Under 1" : Math.round(p)}% of residents live in favelas (not part of the score)`;
+}
+
 function school(a: Area, st: State): string {
   const t = schoolOf(st);
   if (t === "intl") return trip(a, "intl", st, (to) => `to ${to}`);
@@ -56,7 +70,7 @@ function school(a: Area, st: State): string {
   if (ai == null && af == null) return "No rated public schools nearby";
   const parts = [ai != null ? `${ai.toFixed(1)} for years 1–5` : null, af != null ? `${af.toFixed(1)} for years 6–9` : null].filter(Boolean);
   const near = a.ideb_ai_fallback || a.ideb_af_fallback ? " (including neighbouring bairros)" : "";
-  return `Public schools: IDEB ${parts.join(", ")}; city averages 6.0 and 5.2${near}`;
+  return `Public schools: IDEB ${parts.join(", ")}; city averages ${IDEB_CITY.ai.toFixed(1)} and ${IDEB_CITY.af.toFixed(1)}${near}`;
 }
 
 /** Factors, in a fixed order: the URL stores weights by position, so once published only ever append. */
@@ -64,11 +78,11 @@ export const METRICS: MetricDef[] = [
   {
     key: "safety",
     label: "Safety",
-    about: `Two measures. Crimes recorded by the state police (ISP) in the last 12 months per 1,000 residents, weighted: violent deaths, rape and robbery from homes count three times, street and vehicle robbery twice, thefts once. ISP only publishes per police precinct (42 in the city), so bairros in a precinct share its rate. And shootings logged by Fogo Cruzado in the last 24 months within 500 m of where people live, from residents, the press and the police: police operations, disputes between armed groups, robberies. Police records miss most crime where armed groups are in control (Rocinha's precinct records 1/75 of the city's robbery rate), so in the 21 bairros where most residents live in favelas only shootings count. Areas run by militias see fewer shootings than their control would suggest. ${COMBINED}`,
+    about: `Two measures. Crimes recorded by the state police (ISP) in the last 12 months per 1,000 residents, weighted: violent deaths, rape and robbery from homes count three times, street and vehicle robbery twice, thefts once. ISP only publishes per police precinct (42 in the city), so bairros in a precinct share its rate. And shootings logged by Fogo Cruzado in the last 24 months within 500 m of where people live, from residents, the press and the police: police operations, disputes between armed groups, robberies. Police records miss most crime where armed groups are in control (Rocinha's precinct records 1/75 of the city's robbery rate), so in the 21 bairros where most residents live in favelas only shootings count. Areas run by militias see fewer shootings than their control would suggest. ${COMBINED} Under “Rule out” you can also hide bairros by shootings nearby or by the share of residents living in favelas (census tracts IBGE classes as favelas and urban communities, 2022); favelas inside a bairro are averaged in, so a bairro with few favela residents can still border one.`,
     better: "higher",
     defaultWeight: 6,
     value: (a) => num(a.safety_score),
-    describe: (a) => lines(crime(a), shootings(a)),
+    describe: (a) => lines(crime(a), shootings(a), favelas(a)),
   },
   {
     key: "affordability",
