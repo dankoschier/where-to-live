@@ -68,3 +68,14 @@ def test_a_factor_averages_its_measures_percentiles():
     out = combine(df, {"crime": ("lower", 1), "shots": ("lower", 1)})
     # crime: 100, 50, 0 (lower is better); shots: 0, 83.3, 33.3, 83.3 (the two zeros share a mid-rank)
     assert out.tolist() == [50.0, 66.7, 16.7, 83.3]  # the last has no crime figure, so shots alone
+
+
+def test_missing_rents_are_estimated_from_sale_prices():
+    from cities.rio.metrics.prices import estimate_rents
+
+    # published rents are 0.5% of the sale price a month: the estimate follows the same line
+    df = pd.DataFrame({"id": [1, 2, 3, 4, 5], "buy_m2": [2000.0, 4000.0, 8000.0, 6000.0, np.nan], "rent_m2": [10.0, 20.0, 40.0, np.nan, np.nan]})
+    out = estimate_rents(df)
+    assert out["rent_m2"].tolist()[:4] == [10.0, 20.0, 40.0, 30.0]
+    assert out["rent_estimated"].tolist() == [False, False, False, True, False]
+    assert np.isnan(out["rent_m2"].iloc[4])  # no sale price, no estimate

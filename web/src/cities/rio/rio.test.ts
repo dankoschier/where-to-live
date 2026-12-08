@@ -51,6 +51,13 @@ describe("Rio config", () => {
     expect(rent.find((s) => s.rank === 1)!.id).toBe(3);
   });
 
+  it("labels rents estimated from sale prices", () => {
+    const aff = rio.metrics.find((m) => m.key === "affordability")!;
+    const rent = with_(defaultState(rio), { tenure: "rent" });
+    expect(aff.describe(bairro(9, { rent_m2: 89, rent_estimated: true }), rent, {} as never)).toBe("About R$89/m² a month, estimated from sale prices");
+    expect(aff.describe(bairro(9, { rent_m2: 80, rent_estimated: false }), rent, {} as never)).toBe("R$80/m² a month asking rent");
+  });
+
   it("switches travel-based factors between public transport and car", () => {
     const transit = scoreAreas(areas, only("convenience"), rio);
     expect(transit.find((s) => s.rank === 1)!.id).toBe(1);

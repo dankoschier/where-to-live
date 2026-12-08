@@ -121,7 +121,7 @@ prices:
   itbi: "Fazenda/ITBI/MapServer/5"
   months: 24
   # Rent: no complete open source. Published indexes (FipeZap, QuintoAndar) only list top bairros.
-  rent_csv: "data/rent.csv"   # curated, with source and month per row; missing bairros = no data
+  rent_csv: "data/rent.csv"   # curated, with source and month per row; other bairros: estimated from sale price
 
 schools:
   # INEP Censo Escolar microdata (no coordinates; NO_BAIRRO + CEP). Active schools in 3304557.

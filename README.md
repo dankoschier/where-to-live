@@ -114,7 +114,7 @@ percentiles are averaged (`cities.rio.metrics.groups`), and the bairro card show
 | Factor | Measures | Sources |
 |---|---|---|
 | Safety | Weighted crimes per 1,000 residents, each tract taking its precinct's rate (left out for the 21 bairros where most residents live in favelas); shootings a year within 500 m of where people live | ISP-RJ monthly records by police precinct (CISP), 12 months; Fogo Cruzado, 24 months |
-| Affordability | R$/m² to buy (bairros with 10+ sales) or rent (about 30 bairros), switchable | City ITBI records (sales, 24 months); QuintoAndar/Imovelweb rent index (`pipeline/cities/rio/data/rent.csv`) |
+| Affordability | R$/m² to buy (bairros with 10+ sales) or rent, switchable. Rent is published for about 30 bairros; the rest are estimated from sale price (a log-log fit on the published ones, leave-one-out error 12% median) | City ITBI records (sales, 24 months); QuintoAndar/Imovelweb rent index (`pipeline/cities/rio/data/rent.csv`) |
 | Schools | One kind at a time, switchable. International: travel time to the nearest of ten. Private: private primary/secondary schools in the bairro and its neighbours per km² lived in. Public: pupil-weighted IDEB, years 1–5 and 6–9, each against the city mean | OpenStreetMap positions of the schools listed in the config; INEP Censo Escolar 2024; INEP IDEB 2023 by school |
 | Beach & green | Travel time to the nearest ocean beach; share of the footprint plus 500 m that is public green space | OpenStreetMap (beaches listed in the config) |
 | Convenience | log(1 + weighted amenities per km² of footprint); travel time to Carioca | OpenStreetMap |
@@ -156,7 +156,8 @@ Rio:
   than their control would suggest.
 - Big bairros (Barra, Jacarepaguá, Campo Grande, Guaratiba) are averaged as one area, and favelas inside formal bairros
   disappear into the average.
-- Rents only cover about 30 bairros, from a commercial index's published lists.
+- Rents are only published for about 30 bairros, from a commercial index's lists. The rest are estimated from sale
+  prices: too low where flats are small or let short-term (Centro, Santa Teresa), too high where they're big (Lagoa).
 - Metrô, SuperVia and VLT times come from an approximate timetable; car times ignore traffic. Ferries aren't routed,
   so Paquetá has no travel times, and trips over 2½ hours count as unreachable (Grumari to Centro).
 - OpenStreetMap is less complete in the Zona Norte, the Zona Oeste and favelas, which lowers their amenity counts.

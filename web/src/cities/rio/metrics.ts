@@ -74,7 +74,7 @@ export const METRICS: MetricDef[] = [
     key: "affordability",
     label: "Affordability",
     about:
-      "Buying: price per m² from the city's ITBI (property transfer tax) records of residential sales over the last 24 months, total value over total floor area. Renting: average asking rent per m² from the QuintoAndar/Imovelweb rent index, which only covers about 30 bairros; the rest show no rent. Cheaper scores better. Switch under “Homes to”.",
+      "Buying: price per m² from the city's ITBI (property transfer tax) records of residential sales over the last 24 months, total value over total floor area. Renting: average asking rent per m² from the QuintoAndar/Imovelweb rent index, which only publishes about 30 bairros. The others are estimated from their sale price, using how rent follows sale price across the published ones; that is typically within 12% but can be 25% or more off: too low where flats are small or let short-term (Centro, Santa Teresa), too high where they are big (Lagoa, Gávea). Bairros with too few sales have no rent. Cheaper scores better. Switch under “Homes to”.",
     better: "lower",
     defaultWeight: 6,
     value: (a, st) => priceOf(a, tenureOf(st)),
@@ -82,7 +82,8 @@ export const METRICS: MetricDef[] = [
       const t = tenureOf(st);
       if (t === "rent") {
         const r = num(a.rent_m2);
-        return r == null ? "No rent figure for this bairro" : `${fmtM2(r, "rent")} asking rent`;
+        if (r == null) return "No rent figure: too few registered sales to estimate one";
+        return a.rent_estimated ? `About ${fmtM2(r, "rent")}, estimated from sale prices` : `${fmtM2(r, "rent")} asking rent`;
       }
       const n = num(a.buy_n) ?? 0;
       if (n < 10) return `Too few registered sales to price (${count(n, "sale")} in 24 months)`;
