@@ -69,6 +69,7 @@ export interface MetricDef {
   better: "higher" | "lower";
   defaultWeight: number;
   value(area: Area, state: State): number | null;
+  /** the area card's text under the bar; "\n" starts a new line (e.g. one per measure of a combined factor) */
   describe(area: Area, state: State, meta: Meta): string;
 }
 
