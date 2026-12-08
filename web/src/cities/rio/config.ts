@@ -21,10 +21,12 @@ const zoneColour = (z: unknown) => ZONES.find((x) => x.id === z)?.colour ?? "#88
 
 export const rio: CityConfig = {
   id: "rio",
-  title: "Where should we live in Rio?",
+  title: "Where should we live?",
   intro: (_meta, n) => `All ${n} bairros of Rio de Janeiro, coloured by how well each fits what matters to you. Figures describe where people live in each bairro.`,
   nouns: { one: "bairro", many: "bairros" },
   bounds: [-43.8, -23.08, -43.1, -22.74],
+  // 0.7° wide: a 390 px phone needs zoom ~8.5 to show the whole city, Zona Sul included
+  minZoom: 8,
   areasOverlap: false,
   metrics: METRICS,
   options: [

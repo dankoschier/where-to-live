@@ -100,7 +100,7 @@ export class MapView {
       },
       attributionControl: false,
       maxZoom: 17,
-      minZoom: 9,
+      minZoom: city.minZoom ?? 9,
     });
     this.map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
     this.map.addControl(new AttributionControl({ compact: true, customAttribution: city.attribution }), "bottom-right");
