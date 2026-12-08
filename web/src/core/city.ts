@@ -51,6 +51,9 @@ export interface CityConfig {
   searchBoost: Record<string, number>;
   /** coloured chips under the area name in its card (London: lines) */
   areaChips?(area: Area): { label: string; colour: string }[];
+  /** draw each area's point as an icon instead of a dot (London: a roundel in its main network's colour);
+   *  the images are made for the theme at twice their size */
+  areaIcon?: { images(theme: MapTheme): Record<string, ImageData>; image(area: Area): string };
   /** small colour ticks after the name in the ranking (London: line colours) */
   areaTicks?(area: Area): string[];
   /** second line of an area's own search result (London: its lines) */
