@@ -1106,6 +1106,24 @@ a.school-link {
 .schools {
   gap: 2px;
 }
+/* London's new-build blocks: the map's squares, filled when built to rent */
+.home-mark {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 2px var(--ink),
+    0 0 0 2px var(--surface);
+}
+.home-mark.btr {
+  background: var(--ink);
+}
+.school-link .home-mark {
+  margin-top: 5px;
+}
 
 /* ---------- school card ---------- */
 

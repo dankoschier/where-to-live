@@ -1,6 +1,6 @@
 import "@fontsource-variable/atkinson-hyperlegible-next";
 import "./style.css";
-import type { CityConfig, CityLink, PoiContext } from "./city";
+import type { CityConfig, CityLink, PoiContext, PoiPlugin } from "./city";
 import { Detail } from "./detail";
 import { el } from "./dom";
 import { capitalise, ordinal } from "./format";
@@ -53,11 +53,13 @@ async function run(city: CityConfig, opts: BootOptions) {
   };
 
   initInfoTips();
-  const [areasFc, meta, lines, poiFc] = await Promise.all([
+  const plugins = city.pois ?? [];
+  const pluginOf = (layer: string) => plugins.find((p) => p.id === layer);
+  const [areasFc, meta, lines, ...poiFcs] = await Promise.all([
     load<FC>("areas.geojson"),
     load<Meta>("meta.json"),
     city.lines ? load<FC>(city.lines.file) : Promise.resolve(null),
-    city.poi ? load<FC>(city.poi.file) : Promise.resolve(null),
+    ...plugins.map((p) => load<FC>(p.file)),
   ]);
   // optional: without a search index only the areas themselves are searchable
   const searchIndex = await load<Record<string, unknown[][]>>("search.json").catch((err) => {
@@ -65,7 +67,11 @@ async function run(city: CityConfig, opts: BootOptions) {
     return null;
   });
   city.init?.({ lines, meta });
-  if (poiFc) city.poi!.init?.(poiFc);
+  const poiData: Record<string, FC> = {};
+  plugins.forEach((p, i) => {
+    poiData[p.id] = poiFcs[i]!;
+    p.init?.(poiFcs[i]!);
+  });
 
   const areas = areasFc.features.map((f) => f.properties as Area);
   const byId = new Map(areas.map((a) => [a.id, a]));
@@ -82,7 +88,7 @@ async function run(city: CityConfig, opts: BootOptions) {
   let scoredById = new Map<number, Scored>();
   const covering = new CatchmentIndex(areasFc);
   // a plugin card (London: a school), when open, replaces the area card; Back returns to the area it came from
-  let openPoi: string | null = null;
+  let openPoi: { layer: string; id: string } | null = null;
   let poiFromArea: number | null = null;
 
   const tooltip = document.getElementById("tooltip")!;
@@ -106,7 +112,7 @@ async function run(city: CityConfig, opts: BootOptions) {
 
   const mapView = new MapView(
     document.getElementById("map")!,
-    { areas: areasFc, points: pointsFc, lines, poi: poiFc },
+    { areas: areasFc, points: pointsFc, lines, pois: poiData },
     {
       onHover(ids, point) {
         if (!ids.length || !point || !canHover.matches) {
@@ -132,12 +138,13 @@ async function run(city: CityConfig, opts: BootOptions) {
         }
         showTooltip(children, point);
       },
-      onHoverPoi(props, point) {
-        if (!props || !point || !canHover.matches || !city.poi) {
+      onHoverPoi(hit, point) {
+        const plugin = hit && pluginOf(hit.layer);
+        if (!hit || !plugin || !point || !canHover.matches) {
           tooltip.hidden = true;
           return;
         }
-        const t = city.poi.tooltip(props);
+        const t = plugin.tooltip(hit.props);
         showTooltip([el("div", { class: "tt-name", text: t.name }), el("div", { class: "tt-sub", text: t.sub })], point);
       },
       onSelect: (id) => {
@@ -146,7 +153,7 @@ async function run(city: CityConfig, opts: BootOptions) {
         select(id);
         if (id != null && changed) mapView.flyToArea(byId.get(id)!);
       },
-      onSelectPoi: (id) => openPoiCard(id),
+      onSelectPoi: (layer, id) => openPoiCard(layer, id),
     },
     city,
   );
@@ -201,21 +208,22 @@ async function run(city: CityConfig, opts: BootOptions) {
     tooltip.style.transform = `translate(${x}px, ${y}px)`;
   }
 
-  function openPoiCard(id: string) {
+  function openPoiCard(layer: string, id: string) {
+    if (!pluginOf(layer)) return;
     if (openPoi == null) poiFromArea = state.selected;
-    openPoi = id;
+    openPoi = { layer, id };
     tooltip.hidden = true;
-    mapView.setPoiFocus(id);
+    mapView.setPoiFocus(openPoi);
     renderDetail(true);
   }
 
   function closePoiCard() {
     openPoi = null;
-    if (city.poi) mapView.setPoiFocus(null);
+    mapView.setPoiFocus(null);
   }
 
-  /** What a plugin may use when it draws (an area section, or its own card). */
-  function poiContext(): PoiContext {
+  /** What a plugin may use when it draws (an area section, or its own card); its openPoi opens one of its own points. */
+  function poiContext(plugin: PoiPlugin): PoiContext {
     const from = poiFromArea != null ? byId.get(poiFromArea) : undefined;
     return {
       theme: theme(),
@@ -231,7 +239,7 @@ async function run(city: CityConfig, opts: BootOptions) {
         select(id);
         mapView.flyToArea(byId.get(id)!);
       },
-      openPoi: (id) => openPoiCard(id),
+      openPoi: (id) => openPoiCard(plugin.id, id),
       close: () => {
         closePoiCard();
         select(null);
@@ -249,13 +257,14 @@ async function run(city: CityConfig, opts: BootOptions) {
   }
 
   let poiRender = 0;
-  function renderPoiCard(id: string, scrollTop: boolean) {
+  function renderPoiCard(open: { layer: string; id: string }, scrollTop: boolean) {
     const token = ++poiRender;
     const wasHidden = detailRoot.hidden !== false;
-    city
-      .poi!.renderCard(detailRoot, id, poiContext())
+    const plugin = pluginOf(open.layer)!;
+    plugin
+      .renderCard(detailRoot, open.id, poiContext(plugin))
       .then((ok) => {
-        if (token !== poiRender || openPoi !== id) return;
+        if (token !== poiRender || openPoi !== open) return;
         if (!ok) {
           closePoiCard();
           return renderDetail();
@@ -272,7 +281,7 @@ async function run(city: CityConfig, opts: BootOptions) {
   }
 
   function renderDetail(scrollTop = false) {
-    if (openPoi != null && city.poi) return renderPoiCard(openPoi, scrollTop);
+    if (openPoi != null) return renderPoiCard(openPoi, scrollTop);
     if (scrollTop) detailRoot.scrollTop = 0;
     if (state.selected == null) {
       detail.hide();
@@ -282,7 +291,7 @@ async function run(city: CityConfig, opts: BootOptions) {
     }
     const sc = scoredById.get(state.selected)!;
     const wasHidden = detailRoot.hidden !== false;
-    detail.show(byId.get(state.selected)!, sc, ranked(), state, theme(), mapView.rampPosition(sc.score), poiContext());
+    detail.show(byId.get(state.selected)!, sc, ranked(), state, theme(), mapView.rampPosition(sc.score), poiContext);
     afterDetailRender(wasHidden);
   }
 
@@ -310,7 +319,7 @@ async function run(city: CityConfig, opts: BootOptions) {
     // picking an area (or closing) leaves any open plugin card
     closePoiCard();
     state.selected = id;
-    mapView.setSelected(id, id != null && city.poi ? city.poi.idsForArea(byId.get(id)!) : []);
+    mapView.setSelected(id, Object.fromEntries(plugins.map((p) => [p.id, id != null ? p.idsForArea(byId.get(id)!) : []])));
     panel.update(scored, mapView.scoreStops, (v) => mapView.rampPosition(v), id);
     renderDetail();
     writeHash(city, state);
@@ -321,8 +330,9 @@ async function run(city: CityConfig, opts: BootOptions) {
   const boost = (k: string) => city.searchBoost[k] ?? 0;
   const items: SearchItem[] = areas.map((a) => searchItem(kind, a.name, a.lon, a.lat, boost(kind), { areaId: a.id }));
   for (const [group, rows] of Object.entries(searchIndex ?? {})) {
-    if (city.poi?.searchGroups?.includes(group)) {
-      for (const it of city.poi.searchItems?.(group, rows) ?? []) items.push({ ...it, boost: boost(it.kind) });
+    const owner = plugins.find((p) => p.searchGroups?.includes(group));
+    if (owner) {
+      for (const it of owner.searchItems?.(group, rows) ?? []) items.push({ ...it, poiLayer: owner.id, boost: boost(it.kind) });
     } else {
       for (const [name, k, lon, lat] of rows) items.push(searchItem(String(k), String(name), Number(lon), Number(lat), boost(String(k))));
     }
@@ -368,7 +378,7 @@ async function run(city: CityConfig, opts: BootOptions) {
         select(best?.id ?? null);
         mapView.flyToPlace(item.lon, item.lat, best ? byId.get(best.id)! : null);
         // a plugin point opens its own card, with Back leading to the best area that reaches it
-        if (item.poiId) openPoiCard(item.poiId);
+        if (item.poiId && item.poiLayer) openPoiCard(item.poiLayer, item.poiId);
       },
       onClear() {
         mapView.clearPin();
@@ -387,7 +397,7 @@ async function run(city: CityConfig, opts: BootOptions) {
   });
   const detailSheet = new Sheet(detailRoot, {
     label: "details",
-    peekTo: () => detailRoot.querySelector([".verdict", city.poi?.peekSelector].filter(Boolean).join(", ")),
+    peekTo: () => detailRoot.querySelector([".verdict", ...plugins.map((p) => p.peekSelector)].filter(Boolean).join(", ")),
     onChange: (h) => !detailRoot.hidden && mapView.setBottomInset(h),
   });
   panelSheet.attach();

@@ -153,5 +153,5 @@ export const rio: CityConfig = {
     return [a.zona, people].filter(Boolean).join(" · ");
   },
   lines: { file: "lines.geojson", label: "Show Metrô, train, VLT and BRT", property: "mode" },
-  poi: schools,
+  pois: [schools],
 };

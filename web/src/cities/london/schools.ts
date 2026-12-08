@@ -87,7 +87,7 @@ export interface SchoolCardContext {
 }
 
 /** Small "opens in a new tab" icon: a box with an arrow leaving its corner. */
-function externalIcon(): SVGSVGElement {
+export function externalIcon(): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");

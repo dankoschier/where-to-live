@@ -54,7 +54,10 @@ The app is a small framework with one folder per city:
   and `make check CITY=<city>` to check the output.
 - Every city publishes `areas.geojson` (one polygon per area, with `id`, `name`, `lon`/`lat`, tags and every metric
   column), `meta.json` and `search.json`, plus any extra files its config uses (London: `lines.geojson`, `schools.geojson`,
-  `school_details.json`).
+  `school_details.json`, `new_homes.geojson`, `new_homes_details.json`).
+- A city can show point layers next to its areas (`pois` in its config, one `PoiPlugin` each: London has schools as dots
+  and new-build blocks as squares). Each draws its points for the selected area, a section in the area's card, its own
+  card, and optionally search results.
 - The web app is one page per city, each in its own folder (`london/index.html`, `rio/index.html`), listed in
   `web/src/cities/index.ts`, which drives both the build and the city switcher. The root `index.html` only forwards to
   a city (`web/src/root.ts`).
@@ -70,9 +73,11 @@ The app is a small framework with one folder per city:
 | `homemap.catchments` | Runs a multi-source Dijkstra search from the station point and its entrances, 15 min × 80 m/min = 1.2 km along streets. The reached streets (partial edges included) are buffered by 40 m, merged and simplified. |
 | `cities.london.metrics.*`, `homemap.metrics.amenities` | Compute the per-catchment measures below. |
 | `homemap.metrics.groups` | Combines measures into the app's factors (config `groups`): each measure's percentile among the stations, averaged. |
+| `cities.london.developers` | Reads the London developments that developers and rental landlords list on their own sites (config `developers`): see below. |
+| `cities.london.new_homes` | New-build blocks of flats from the GLA's Planning London Datahub (config `new_homes`), named after those companies: see below. They are shown, never scored. |
 | `homemap.export` | Writes `areas.geojson` and `meta.json` to `web/public/data/london`. |
 | `cities.london.extras` | Writes the rail lines and the schools layer. |
-| `homemap.search` | Builds the search index: OpenStreetMap place names, plus London's postcode districts and sectors (Code-Point Open) and all state schools. |
+| `homemap.search` | Builds the search index: OpenStreetMap place names, plus London's postcode districts and sectors (Code-Point Open), all state schools and the new-build blocks. |
 | `cities.london.school_details` | Writes `school_details.json`: per-school facts, Ofsted grades and GCSE results for the school cards. |
 | `homemap.check` (`make check`) | Sanity checks: catchment sizes, missing values, best and worst stations per metric. |
 
@@ -159,6 +164,29 @@ Every factor has an “i” next to it in the app with a short note on how it's 
 **Search** (`web/src/core/fuzzy.ts`, `web/src/core/search.ts`): fuzzy matching over stations, areas, schools and postcodes, tolerant of typos and half-typed words. Picking a place drops a pin and selects the best station within walking distance. Press `/` to jump to the search box.
 
 **School cards** (`web/src/cities/london/schools.ts`, `poi.ts`): click a school dot on the map, a school in a station's card, or a school in search. The card shows the latest Ofsted grades (report card or older graded inspection), GCSE results against the London average, size, the stations within walking distance, and links to the school's Ofsted reports, its GOV.UK profile and its website. The details file is loaded the first time a school is opened.
+
+**New-build blocks** (`pipeline/cities/london/new_homes.py`, `web/src/cities/london/homes.ts`): squares on the map for a
+selected station, a list in its card, and a card of their own with the homes, bedrooms, what was approved, the stations
+in reach and a search for flats to rent there. They come from the GLA's Planning London Datahub, through the public
+guest API its own map uses (one request, cached in `data/london/raw/pld`):
+- **Which blocks:** completed since 2015, 50 homes or more, newly built (no office conversions), and mostly flats (not
+  houses, student rooms or co-living).
+- **Built to rent** (filled squares): homes marked "market for rent", discount market rent as the only affordable
+  tenure (the London Plan's build-to-rent kind), or a description that says so. Only records from about 2020 on carry
+  the tenure, so many older rental blocks (much of Wembley Park, for one) show as ordinary new builds.
+- **One per building:** amendments and re-permissions of one scheme sit at the same spot, so records within 60 m with
+  about the same number of homes are merged, keeping the newest. Records placed at the grid's origin move to their
+  postcode.
+- **Who built or lets it:** `cities.london.developers` reads the site index of each company in the config (Berkeley
+  Group and its brands, Ballymore, Get Living, Quintain Living, Grainger, Greystar, Essential Living, Fizzy, Uncle).
+  It respects robots.txt, waits between pages and caches them in `data/london/raw/developers`. From each development
+  page it takes a name and a position: coordinates if the page has them, else its most frequent valid London postcode.
+  A position that recurs on most of a company's pages (a footer office, one pin for a whole estate) is ignored.
+- **Matching:** a development names the records within 700 m that use its name, or else the nearest record within
+  150 m; a bare street name matches by distance only. A landlord's block counts as built to rent and shows the
+  building's name. Developments no record matches (some still being built, like London Dock) get a square of their
+  own, without a year or size. Barratt London, Mount Anvil and Folio aren't included: their pages give no address
+  that can be read, or the site didn't answer.
 
 ## Caveats
 
