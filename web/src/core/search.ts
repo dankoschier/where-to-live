@@ -10,6 +10,8 @@ export interface SearchItem {
   areaId?: number;
   /** set for a plugin point (e.g. a school) */
   poiId?: string;
+  /** the plugin it belongs to (set by the core) */
+  poiLayer?: string;
   /** fixed second line, e.g. a school's phase and Ofsted grade */
   detail?: string;
   /** nudges ties toward the likelier kind of answer */

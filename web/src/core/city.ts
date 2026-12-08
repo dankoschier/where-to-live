@@ -57,8 +57,8 @@ export interface CityConfig {
   areaSubtitle?(area: Area): string;
   /** optional overlay of lines (London: rail lines), filtered by a toggle's categories */
   lines?: { file: string; label: string; toggleTag?: string; property?: string };
-  /** optional point layer with its own cards (London: schools) */
-  poi?: PoiPlugin;
+  /** optional point layers with their own cards (London: new homes and schools), drawn in this order */
+  pois?: PoiPlugin[];
   /** search box copy */
   search: { placeholder: string; tryHint: string };
   /** called once the data has loaded, before anything is drawn (e.g. to read colours from lines) */
@@ -135,14 +135,18 @@ export interface PoiContext {
 }
 
 export interface PoiPlugin {
+  /** names the layer's map source and layers ("schools"); unique within the city */
+  id: string;
   /** data file next to areas.geojson, point features */
   file: string;
   /** feature property that identifies a point */
   idProp: string;
   /** receives the loaded point features once, before anything is drawn */
   init?(points: GeoJSON.FeatureCollection): void;
-  /** map circle colour */
-  colour(theme: MapTheme): ExpressionSpecification;
+  /** map circle colour (unless the points are drawn as icons) */
+  colour?(theme: MapTheme): ExpressionSpecification;
+  /** draw icons instead of circles: the images (made for the theme, drawn at twice their size) and the expression picking one */
+  icons?: { images(theme: MapTheme): Record<string, ImageData>; image: ExpressionSpecification };
   /** points to show while an area is selected */
   idsForArea(area: Area): string[];
   tooltip(props: Record<string, unknown>): { name: string; sub: string };

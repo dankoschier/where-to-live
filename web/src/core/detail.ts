@@ -1,4 +1,4 @@
-import type { CityConfig, MetricDef, PoiContext } from "./city";
+import type { CityConfig, MetricDef, PoiContext, PoiPlugin } from "./city";
 import { el } from "./dom";
 import { listJoin, ordinal } from "./format";
 import { infoButton } from "./info";
@@ -31,7 +31,7 @@ export class Detail {
     this.root.hidden = true;
   }
 
-  show(s: Area, scored: Scored, total: number, state: State, theme: MapTheme, rampPosition: number, poiCtx: PoiContext) {
+  show(s: Area, scored: Scored, total: number, state: State, theme: MapTheme, rampPosition: number, poiCtx: (p: PoiPlugin) => PoiContext) {
     const close = el("button", { type: "button", class: "close", "aria-label": `Close ${this.city.nouns.one} details` });
     close.addEventListener("click", () => this.onClose());
 
@@ -74,7 +74,8 @@ export class Detail {
       );
     }
 
-    const section = this.city.poi?.areaSection?.(s, poiCtx, state);
+    // each point layer's own section (London: schools, new homes), in the city's order
+    const sections = (this.city.pois ?? []).map((p) => p.areaSection?.(s, poiCtx(p), state)).filter((x): x is HTMLElement => !!x);
     this.root.replaceChildren(
       close,
       el("h2", { text: s.name }),
@@ -86,7 +87,7 @@ export class Detail {
         el("div", {}, el("p", { class: "standing", text: standing }), el("p", { class: "summary", text: inPlay ? summary(this.city.metrics, scored, state) : "" })),
       ),
       rows,
-      ...(section ? [section] : []),
+      ...sections,
     );
     this.root.hidden = false;
   }

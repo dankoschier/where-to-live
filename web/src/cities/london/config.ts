@@ -1,6 +1,7 @@
 import type { CityConfig } from "../../core/city";
 import type { Area } from "../../core/types";
 import { METRICS, commuteMinutes, fmtPrice, priceOf, upgradeHash, type PriceType } from "./metrics";
+import { newHomesPlugin } from "./homes";
 import { schoolsPlugin } from "./poi";
 
 const PRICE_STEPS = [250_000, 300_000, 350_000, 400_000, 450_000, 500_000, 600_000, 700_000, 800_000, 1_000_000, 1_250_000, 1_500_000, 2_000_000];
@@ -112,6 +113,7 @@ export const london: CityConfig = {
     Neighbourhood: 3,
     Hamlet: 1,
     School: 0,
+    "New homes": -1,
     "Postcode sector": -3,
   },
   search: { placeholder: "Station, area, school or postcode", tryHint: "a station, area, school or postcode" },
@@ -119,7 +121,7 @@ export const london: CityConfig = {
   areaTicks: (a) => linesOf(a).slice(0, 5).map((l) => lineColours.get(l) ?? "#888"),
   areaSubtitle: (a) => linesOf(a).map(lineName).join(", "),
   lines: { file: "lines.geojson", label: "Show rail lines", toggleTag: "modes", property: "mode" },
-  poi: schoolsPlugin,
+  pois: [schoolsPlugin, newHomesPlugin],
   init({ lines }) {
     for (const f of lines?.features ?? []) lineColours.set(f.properties!.id as string, f.properties!.colour as string);
   },

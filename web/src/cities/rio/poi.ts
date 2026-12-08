@@ -200,6 +200,7 @@ function card(root: HTMLElement, ctx: PoiContext, p: Point, parts: (Node | null)
 }
 
 export const schools: PoiPlugin = {
+  id: "schools",
   file: "schools.geojson",
   idProp: "sid",
   peekSelector: ".facts",

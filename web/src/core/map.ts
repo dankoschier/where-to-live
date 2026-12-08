@@ -7,7 +7,7 @@ import { rampExpression, reducedMotion, theme, type MapTheme } from "./theme";
 import { el } from "./dom";
 import { PHONE, SIDE } from "./sheet";
 import { rankPosition } from "./scoring";
-import type { CityConfig } from "./city";
+import type { CityConfig, PoiPlugin } from "./city";
 import type { Area, Scored } from "./types";
 
 setWorkerUrl(workerUrl);
@@ -20,18 +20,20 @@ export interface MapData {
   /** one point per area at its label point, built from the areas' lon/lat */
   points: FC;
   lines: FC | null;
-  poi: FC | null;
+  /** each point layer's features, by plugin id */
+  pois: Record<string, FC>;
 }
 
 export interface MapHandlers {
   onHover(areaIds: number[], point: { x: number; y: number } | null): void;
-  onHoverPoi(props: Record<string, unknown> | null, point: { x: number; y: number } | null): void;
+  onHoverPoi(hit: { layer: string; props: Record<string, unknown> } | null, point: { x: number; y: number } | null): void;
   onSelect(areaId: number | null): void;
-  onSelectPoi(id: string): void;
+  onSelectPoi(layer: string, id: string): void;
 }
 
-// layer ids of the optional point-of-interest plugin (London: schools)
-const POI_LAYERS = ["school-focus", "schools"];
+// map ids of a point layer (London: schools, new homes): its source and its layers
+const poiSource = (layer: string) => `poi-${layer}`;
+const poiLayer = (layer: string, focus = false) => `poi-${layer}${focus ? "-focus" : ""}`;
 // basemap layers drawn above the score surface so rivers, parks and their names stay visible
 const ABOVE_SCORES = ["water", "waterway", "water_name", "park", "landuse_park"];
 // basemap labels are tuned for a plain background; over the score fill they need more size and weight
@@ -65,7 +67,8 @@ export class MapView {
   private inPlay: number[] = [];
   private hovered: number | null = null;
   private selected: number | null = null;
-  private poiIds: string[] = [];
+  // per point layer: the points shown for the selected area
+  private poiIds: Record<string, string[]> = {};
   private showLines = false;
   private lineCategories: string[] | null = null;
   private orderTimer: number | undefined;
@@ -76,7 +79,7 @@ export class MapView {
   private pin: Marker | null = null;
   // phones: how much of the screen the bottom sheet covers, so the camera frames things above it
   private bottomInset = 0;
-  private focusedPoi: string | null = null;
+  private focusedPoi: { layer: string; id: string } | null = null;
 
   constructor(
     container: HTMLElement,
@@ -200,7 +203,7 @@ export class MapView {
     m.addSource("catchments", { type: "geojson", data: this.data.areas, promoteId: "id" });
     m.addSource("stations", { type: "geojson", data: this.data.points, promoteId: "id" });
     if (this.data.lines) m.addSource("lines", { type: "geojson", data: this.data.lines });
-    if (this.data.poi) m.addSource("schools", { type: "geojson", data: this.data.poi });
+    for (const p of this.pois()) m.addSource(poiSource(p.id), { type: "geojson", data: this.data.pois[p.id] });
 
     m.addLayer(
       {
@@ -247,32 +250,7 @@ export class MapView {
       });
     }
 
-    const idProp = this.city.poi?.idProp ?? "id";
-    if (this.data.poi) m.addLayer({
-      id: "schools",
-      type: "circle",
-      source: "schools",
-      filter: ["in", ["get", idProp], ["literal", this.poiIds]],
-      paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 4.5, 15, 7.5],
-        "circle-color": this.city.poi!.colour(t),
-        "circle-stroke-color": t.halo,
-        "circle-stroke-width": 2,
-      },
-    });
-    // the point whose card is open: drawn larger with an ink ring, even if it isn't in the selected area
-    if (this.data.poi) m.addLayer({
-      id: "school-focus",
-      type: "circle",
-      source: "schools",
-      filter: ["==", ["get", idProp], this.focusedPoi ?? ""],
-      paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 7, 15, 11],
-        "circle-color": this.city.poi!.colour(t),
-        "circle-stroke-color": t.ink,
-        "circle-stroke-width": 3,
-      },
-    });
+    for (const p of this.pois()) this.addPoiLayers(p, t);
 
     // small ink dots from afar, station markers (hollow, outlined) once zoomed in
     m.addLayer({
@@ -402,14 +380,77 @@ export class MapView {
     }
   }
 
-  setSelected(id: number | null, poiIds: string[]) {
+  /** The point layers that have data, in drawing order. */
+  private pois(): PoiPlugin[] {
+    return (this.city.pois ?? []).filter((p) => this.data.pois[p.id]);
+  }
+
+  private poiFilter(p: PoiPlugin, focus: boolean): FilterSpecification {
+    return focus
+      ? ["==", ["get", p.idProp], this.focusedPoi?.layer === p.id ? this.focusedPoi.id : ""]
+      : ["in", ["get", p.idProp], ["literal", this.poiIds[p.id] ?? []]];
+  }
+
+  /** A point layer: its points for the selected area, and the point whose card is open drawn larger (even outside it). */
+  private addPoiLayers(p: PoiPlugin, t: MapTheme) {
+    const m = this.map;
+    const src = poiSource(p.id);
+    if (p.icons) {
+      for (const [name, img] of Object.entries(p.icons.images(t))) {
+        if (m.hasImage(name)) m.removeImage(name);
+        m.addImage(name, img, { pixelRatio: 2 });
+      }
+      for (const focus of [false, true]) {
+        const k = focus ? 1.45 : 1;
+        m.addLayer({
+          id: poiLayer(p.id, focus),
+          type: "symbol",
+          source: src,
+          filter: this.poiFilter(p, focus),
+          layout: {
+            "icon-image": p.icons.image,
+            "icon-size": ["interpolate", ["linear"], ["zoom"], 11, 0.75 * k, 15, 1.1 * k],
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+          },
+        });
+      }
+      return;
+    }
+    m.addLayer({
+      id: poiLayer(p.id),
+      type: "circle",
+      source: src,
+      filter: this.poiFilter(p, false),
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 4.5, 15, 7.5],
+        "circle-color": p.colour!(t),
+        "circle-stroke-color": t.halo,
+        "circle-stroke-width": 2,
+      },
+    });
+    m.addLayer({
+      id: poiLayer(p.id, true),
+      type: "circle",
+      source: src,
+      filter: this.poiFilter(p, true),
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 7, 15, 11],
+        "circle-color": p.colour!(t),
+        "circle-stroke-color": t.ink,
+        "circle-stroke-width": 3,
+      },
+    });
+  }
+
+  setSelected(id: number | null, poiIds: Record<string, string[]>) {
     const was = this.selected;
     this.selected = id;
     this.poiIds = poiIds;
     for (const l of ["selected-glow", "selected-line"]) {
       if (this.map.getLayer(l)) this.map.setFilter(l, ["==", ["get", "id"], id ?? -1]);
     }
-    if (this.map.getLayer("schools")) this.map.setFilter("schools", ["in", ["get", this.city.poi!.idProp], ["literal", poiIds]]);
+    for (const p of this.pois()) if (this.map.getLayer(poiLayer(p.id))) this.map.setFilter(poiLayer(p.id), this.poiFilter(p, false));
     // spotlight: fade the other areas back while one is selected
     if (id != null && was == null) {
       this.spot = { id, amount: 0 };
@@ -434,9 +475,9 @@ export class MapView {
     if (this.map.getLayer("lines")) this.map.setFilter("lines", this.linesFilter());
   }
 
-  setPoiFocus(id: string | null) {
-    this.focusedPoi = id;
-    if (this.map.getLayer("school-focus")) this.map.setFilter("school-focus", ["==", ["get", this.city.poi!.idProp], id ?? ""]);
+  setPoiFocus(focus: { layer: string; id: string } | null) {
+    this.focusedPoi = focus;
+    for (const p of this.pois()) if (this.map.getLayer(poiLayer(p.id, true))) this.map.setFilter(poiLayer(p.id, true), this.poiFilter(p, true));
   }
 
   setLinesVisible(on: boolean) {
@@ -506,11 +547,12 @@ export class MapView {
     return ids.sort((a, b) => score(b) - score(a));
   }
 
-  /** Properties of the plugin point under the cursor, if there is one. */
-  private poiAt(point: { x: number; y: number }): Record<string, unknown> | null {
-    const layers = POI_LAYERS.filter((l) => this.map.getLayer(l));
+  /** The plugin point under the cursor (the topmost), if there is one. */
+  private poiAt(point: { x: number; y: number }): { layer: string; props: Record<string, unknown> } | null {
+    const layers = this.pois().flatMap((p) => [poiLayer(p.id), poiLayer(p.id, true)]).filter((l) => this.map.getLayer(l));
     if (!layers.length) return null;
-    return this.map.queryRenderedFeatures([point.x, point.y], { layers })[0]?.properties ?? null;
+    const f = this.map.queryRenderedFeatures([point.x, point.y], { layers })[0];
+    return f ? { layer: f.layer.id.replace(/^poi-/, "").replace(/-focus$/, ""), props: f.properties } : null;
   }
 
   private bindPointer() {
@@ -539,7 +581,8 @@ export class MapView {
     m.on("click", (e) => {
       if (!m.getLayer("catchment-fill")) return;
       const poi = this.poiAt(e.point);
-      if (poi) return this.handlers.onSelectPoi(String(poi[this.city.poi!.idProp]));
+      const plugin = poi && this.pois().find((p) => p.id === poi.layer);
+      if (poi && plugin) return this.handlers.onSelectPoi(poi.layer, String(poi.props[plugin.idProp]));
       const ids = this.stationsAt(e.point);
       this.handlers.onSelect(ids[0] ?? null);
     });

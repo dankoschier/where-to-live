@@ -1,4 +1,4 @@
-"""London-only outputs: the rail lines overlay, the schools layer, and extra search groups."""
+"""London-only outputs: the rail lines overlay, the schools layer, and extra search groups (new homes are cities.london.new_homes)."""
 
 from __future__ import annotations
 
@@ -33,10 +33,13 @@ def postcode_areas(london) -> gpd.GeoDataFrame:
 
 
 def search_groups(london) -> dict:
-    """Postcode districts and sectors, and every London state school (with URN, phase and Ofsted label)."""
+    """Postcode districts and sectors, every London state school (with URN, phase and Ofsted label),
+    and the new-build blocks on the map (with id, year finished, homes and whether built to rent)."""
     pcs = postcode_areas(london)
     schools = gpd.read_parquet(INTERIM / "schools.parquet").to_crs(WGS84)
+    homes = gpd.read_parquet(INTERIM / "new_homes.parquet").to_crs(WGS84)
     return {
+        "homes": [[r.name, "New homes", *xy(r.geometry), r.id, int(r.year), int(r.homes), bool(r.btr)] for r in homes.itertuples()],
         "postcodes": [[r.name, r.kind, *xy(r.geometry)] for r in pcs.itertuples()],
         "schools": [
             [r.name, "School", *xy(r.geometry), str(r.urn), text(r.phase), text(r.ofsted)]

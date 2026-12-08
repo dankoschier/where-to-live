@@ -28,6 +28,7 @@ const dotColour = (s: Pick<School, "is_primary" | "is_secondary">, t: MapTheme) 
 
 /** London's schools: dots on the map, the list in a station's card, their own card, and search results. */
 export const schoolsPlugin: PoiPlugin = {
+  id: "schools",
   file: "schools.geojson",
   idProp: "urn",
   peekSelector: ".facts",

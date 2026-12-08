@@ -19,6 +19,7 @@ steps:
   - cities.london.metrics.character
   - cities.london.metrics.commute
   - homemap.metrics.groups
+  - cities.london.new_homes
   - homemap.export
   - cities.london.extras
   - homemap.search
@@ -32,7 +33,7 @@ export:
   points: stations.parquet
   drop: [entrances, naptans]
   renumber: naptan                     # short numeric ids for URLs; the NaPTAN code is kept here
-  metrics: [crime, housing, schools, environment, amenities, commute, character, groups]
+  metrics: [crime, housing, schools, environment, amenities, commute, character, groups, new_homes]
 
 search:
   extras: "cities.london.extras:search_groups"   # postcodes and schools
@@ -119,6 +120,10 @@ crime:
 
 housing:
   months: 24
+
+new_homes:                             # new-build blocks of flats on the map (not scored)
+  since: 2015                          # finished in or after this year
+  min_homes: 50                        # homes in the scheme
 
 schools:
   min_in_catchment: 2
