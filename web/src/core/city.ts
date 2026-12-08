@@ -17,6 +17,8 @@ export interface CityConfig {
   nouns: { one: string; many: string };
   /** initial view [west, south, east, north] */
   bounds: [number, number, number, number];
+  /** how far out people can zoom (default 9); lower it for a city too wide to fit a phone at 9 */
+  minZoom?: number;
   /** true when areas overlap (London's walking catchments); then the best one is drawn on top */
   areasOverlap: boolean;
   /** factors, in a fixed order: the URL stores weights by position, so only ever append */
