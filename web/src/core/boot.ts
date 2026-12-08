@@ -1,6 +1,6 @@
 import "@fontsource-variable/atkinson-hyperlegible-next";
 import "./style.css";
-import type { CityConfig, PoiContext } from "./city";
+import type { CityConfig, CityLink, PoiContext } from "./city";
 import { Detail } from "./detail";
 import { el } from "./dom";
 import { capitalise, ordinal } from "./format";
@@ -12,14 +12,17 @@ import { scoreAreas } from "./scoring";
 import { Search, searchItem, type SearchItem } from "./search";
 import { PHONE, Sheet } from "./sheet";
 import { readHash, writeHash } from "./state";
+import { citySwitcher } from "./switcher";
 import { rampColour, setPalette, textOn, theme } from "./theme";
 import type { Area, Meta, Scored, State } from "./types";
 
 type FC = GeoJSON.FeatureCollection;
 
 export interface BootOptions {
-  /** where this page finds the city's data files, relative to the page (e.g. "data/london/") */
-  dataBase: string;
+  /** the site root relative to this page: "" for a page at the root, "../" one folder down */
+  root: string;
+  /** the cities in the build (src/cities/index.ts), for the switcher */
+  cities: CityLink[];
 }
 
 /** Start the app for one city: load its data, then wire the map, panel, card, search and sheets together. */
@@ -32,7 +35,8 @@ export function boot(city: CityConfig, opts: BootOptions) {
 
 async function run(city: CityConfig, opts: BootOptions) {
   document.title = city.title;
-  const dataUrl = (file: string) => `${opts.dataBase}${file}`;
+  // each city's data sits in data/<id>/ under the site root
+  const dataUrl = (file: string) => `${opts.root}data/${city.id}/${file}`;
   const load = async <T,>(file: string): Promise<T> => {
     const missing = `Could not load ${file} for ${city.id}. Run "make data CITY=${city.id}" first.`;
     const r = await fetch(dataUrl(file));
@@ -146,7 +150,11 @@ async function run(city: CityConfig, opts: BootOptions) {
 
   // factors with no data at all (for example before a step has run) can't be weighted
   const available = new Set(city.metrics.filter((m) => areas.some((a) => m.value(a, state) != null)).map((m) => m.key));
-  const panel = new Panel(document.getElementById("panel")!, document.getElementById("legend")!, city, byId, meta, state, theme().ramp, available, {
+  const switcher = citySwitcher(city.id, opts.cities, opts.root, () => {
+    clearTimeout(hashTimer);
+    writeHash(city, state);
+  });
+  const panel = new Panel(document.getElementById("panel")!, document.getElementById("legend")!, city, byId, meta, state, theme().ramp, available, switcher, {
     onChange(patch) {
       Object.assign(state, patch);
       if ("showLines" in patch) mapView.setLinesVisible(state.showLines);

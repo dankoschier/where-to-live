@@ -16,13 +16,15 @@ export function defaultState(city: CityConfig): State {
 
 /**
  * The view lives in the URL hash so it can be bookmarked or shared, e.g. London:
- * #w=3,2,2,3,2,1,2,4&c=avg&p=flat&mp=500000&l=1&s=42&pal=sunset&m=tube,dlr
- * w: weights by metric position; options, limits and toggles use the hash keys from the city config.
+ * #f=3,2,3,2,2,4,3&c=avg&p=flat&mp=500000&l=1&s=42&pal=sunset&m=tube,dlr
+ * f (the city's weightsKey, "w" by default): weights by metric position; options, limits and toggles use the
+ * hash keys from the city config.
  */
 export function readHash(city: CityConfig): State {
   const state = defaultState(city);
   const params = new URLSearchParams(location.hash.slice(1));
-  const w = params.get("w")?.split(",").map(Number);
+  city.upgradeHash?.(params);
+  const w = params.get(city.weightsKey ?? "w")?.split(",").map(Number);
   // links made before a factor existed have fewer weights; the new ones keep their defaults
   if (w && w.length <= city.metrics.length && w.every((x) => Number.isFinite(x) && x >= 0 && x <= 5)) {
     w.forEach((x, i) => (state.weights[city.metrics[i].key] = x));
@@ -49,7 +51,7 @@ export function readHash(city: CityConfig): State {
 
 export function writeHash(city: CityConfig, state: State): void {
   const params = new URLSearchParams();
-  params.set("w", city.metrics.map((m) => state.weights[m.key]).join(","));
+  params.set(city.weightsKey ?? "w", city.metrics.map((m) => state.weights[m.key]).join(","));
   for (const o of city.options) params.set(o.hashKey, state.options[o.key]);
   for (const l of city.limits) if (state.limits[l.key] != null) params.set(l.hashKey, String(state.limits[l.key]));
   if (state.showLines) params.set("l", "1");

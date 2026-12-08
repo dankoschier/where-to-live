@@ -63,7 +63,8 @@ The app is a small framework with one folder per city:
 | `cities.london.stations` | Fetches stations from the TfL API. It merges interchanges (hub code, or same name within 250 m) and keeps those inside Greater London. |
 | `homemap.osm` | Reads the city's Geofabrik extract. It produces the walking network (same rules as OSMnx `walk`), public green space and amenities. |
 | `homemap.catchments` | Runs a multi-source Dijkstra search from the station point and its entrances, 15 min × 80 m/min = 1.2 km along streets. The reached streets (partial edges included) are buffered by 40 m, merged and simplified. |
-| `cities.london.metrics.*`, `homemap.metrics.amenities` | Compute the per-catchment metrics below. |
+| `cities.london.metrics.*`, `homemap.metrics.amenities` | Compute the per-catchment measures below. |
+| `homemap.metrics.groups` | Combines measures into the app's factors (config `groups`): each measure's percentile among the stations, averaged. |
 | `homemap.export` | Writes `areas.geojson` and `meta.json` to `web/public/data/london`. |
 | `cities.london.extras` | Writes the rail lines and the schools layer. |
 | `homemap.search` | Builds the search index: OpenStreetMap place names, plus London's postcode districts and sectors (Code-Point Open) and all state schools. |
@@ -84,6 +85,10 @@ The app is a small framework with one folder per city:
 | London character | VOA council tax stock of properties (build period per LSOA, ONS boundaries); planning.data.gov.uk conservation areas; OpenStreetMap brand tags | How established rather than newly built: half from the age of the homes (share built before 1945 for, since 2000 against, area-weighted from LSOAs), a quarter from the share of the walk in conservation areas, a quarter from the share of independent cafés, restaurants, pubs and bars. Each part is a percentile across stations. |
 
 If a catchment has fewer than 2 rated schools, the school metrics use the nearest 3 within 2 km.
+
+The app shows seven factors: Safety, Schools (primary and secondary), Affordability, Green & clean air (green space
+and air quality), Convenience (amenities and the city centre), Commute and London character. A combined factor
+averages its two measures' percentiles, and the station card shows each measure on its own line.
 
 **Rio pipeline** (`pipeline/cities/rio/config.yaml` lists the steps and documents every source). Each step caches its output in `data/rio/interim`.
 

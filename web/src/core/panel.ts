@@ -121,6 +121,8 @@ export class Panel {
     private state: State,
     private ramp: string[],
     available: Set<string>,
+    /** links to the other cities, above the heading */
+    switcher: HTMLElement | null,
     private handlers: PanelHandlers,
   ) {
     this.root = host;
@@ -154,7 +156,7 @@ export class Panel {
     }
 
     const sections: (HTMLElement | null)[] = [
-      el("header", { class: "panel-head" }, el("h1", { text: city.title }), el("p", { text: city.intro(meta, areas.size) })),
+      el("header", { class: "panel-head" }, switcher, el("h1", { text: city.title }), el("p", { text: city.intro(meta, areas.size) })),
       el(
         "section",
         { "aria-labelledby": "h-weights" },

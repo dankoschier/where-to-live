@@ -21,6 +21,10 @@ export interface CityConfig {
   areasOverlap: boolean;
   /** factors, in a fixed order: the URL stores weights by position, so only ever append */
   metrics: MetricDef[];
+  /** URL hash parameter for the weights, "w" if not set; a new one marks a new list of factors */
+  weightsKey?: string;
+  /** rewrites links made for an older list of factors before they are read (London: ten factors became seven) */
+  upgradeHash?(params: URLSearchParams): void;
   /** segmented controls whose value metrics and limits read from state.options */
   options: OptionDef[];
   /** "Rule out" sliders: areas above the threshold are greyed out and leave the ranking */
@@ -57,6 +61,16 @@ export interface CityConfig {
   search: { placeholder: string; tryHint: string };
   /** called once the data has loaded, before anything is drawn (e.g. to read colours from lines) */
   init?(data: { lines: GeoJSON.FeatureCollection | null; meta: Meta }): void;
+}
+
+/** One city in the build, for the city switcher (see src/cities/index.ts). */
+export interface CityLink {
+  /** the CityConfig id */
+  id: string;
+  /** short name on the switcher: "London", "Rio" */
+  name: string;
+  /** the city's page folder relative to the site root: "" for the root, "rio/" */
+  path: string;
 }
 
 export interface MetricDef {

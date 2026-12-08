@@ -18,6 +18,7 @@ steps:
   - homemap.metrics.amenities
   - cities.london.metrics.character
   - cities.london.metrics.commute
+  - homemap.metrics.groups
   - homemap.export
   - cities.london.extras
   - homemap.search
@@ -31,7 +32,7 @@ export:
   points: stations.parquet
   drop: [entrances, naptans]
   renumber: naptan                     # short numeric ids for URLs; the NaPTAN code is kept here
-  metrics: [crime, housing, schools, environment, amenities, commute, character]
+  metrics: [crime, housing, schools, environment, amenities, commute, character, groups]
 
 search:
   extras: "cities.london.extras:search_groups"   # postcodes and schools
@@ -50,6 +51,18 @@ check:
     commute_b_minutes: lower
     centre_minutes: lower
     character_index: higher
+    schools_score: higher
+    outdoors_score: higher
+    convenience_score: higher
+
+# factors the app combines from two measures each (homemap.metrics.groups): every measure's percentile among
+# the stations, averaged; the app shows each measure on its own line in the station card
+groups:
+  sources: [schools, environment, amenities, commute]
+  factors:
+    schools: {primary_ofsted: higher, secondary_a8: higher}
+    outdoors: {green_share: higher, no2: lower}
+    convenience: {amenity_index: higher, centre_minutes: lower}
 
 
 walk:
