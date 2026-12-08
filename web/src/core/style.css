@@ -527,6 +527,9 @@ p {
   gap: 6px;
   margin-top: 12px;
 }
+.limit[hidden] {
+  display: none;
+}
 .limit-head {
   display: flex;
   justify-content: space-between;
@@ -1017,11 +1020,9 @@ details summary {
   display: grid;
   gap: 10px;
 }
+/* each item is one .school-link, which lays out its own dot and text */
 .schools li {
-  display: grid;
-  grid-template-columns: 12px 1fr;
-  gap: 10px;
-  align-items: start;
+  display: block;
 }
 .schools .dot {
   margin-top: 5px;
@@ -1071,6 +1072,36 @@ details summary {
 }
 .school-link .school-meta {
   display: block;
+}
+/* a school without a point of its own links out instead (Rio: a map search), with no dot */
+a.school-link {
+  color: inherit;
+  text-decoration: none;
+}
+/* a school with no position on the map: a ring in its colour instead of a dot */
+.dot.ring {
+  background: transparent;
+  box-shadow:
+    inset 0 0 0 2px currentColor,
+    0 0 0 2px var(--surface);
+}
+.schools-block + .schools-block,
+.school-lists > * {
+  margin-top: 14px;
+}
+/* a list's second part, folded: the same kind of place next door (Rio: schools in the neighbouring bairros) */
+.schools-block .next-door {
+  margin-top: 10px;
+}
+.schools-block .next-door > summary {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.schools-block .school-note {
+  margin: 8px 0 0;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
 }
 .schools {
   gap: 2px;

@@ -103,7 +103,7 @@ averages its two measures' percentiles, and the station card shows each measure 
 | `cities.rio.osm_clip`, `homemap.osm`, `cities.rio.osm_extra` | Cut the city from Geofabrik's south-east Brazil extract with osmium (no ready-made extract covers the whole city), then green space, amenities, beaches, schools and rail/BRT lines. |
 | `cities.rio.rail_gtfs` | An approximate GTFS for Metrô, SuperVia and VLT, which publish no timetables: stations from the city's maps in running order, typical off-peak headways and average speeds (config `rail`). |
 | `cities.rio.metrics.*` | The per-bairro metrics below. |
-| `homemap.export`, `cities.rio.extras`, `homemap.search` | `areas.geojson`, `meta.json`, the lines overlay, the international schools layer and the search index. |
+| `homemap.export`, `cities.rio.extras`, `homemap.search` | `areas.geojson`, `meta.json`, the lines overlay, the schools layer (`schools.geojson`), each bairro's schools for its card (`bairro_schools.json`) and the search index. |
 
 Most Rio figures are worked out per census tract and averaged per bairro weighted by residents, so a bairro that is
 mostly forest, massif or lagoon (Alto da Boa Vista, Barra) is described by where its people live.
@@ -115,13 +115,33 @@ percentiles are averaged (`cities.rio.metrics.groups`), and the bairro card show
 |---|---|---|
 | Safety | Weighted crimes per 1,000 residents, each tract taking its precinct's rate (left out for the 21 bairros where most residents live in favelas); shootings a year within 500 m of where people live | ISP-RJ monthly records by police precinct (CISP), 12 months; Fogo Cruzado, 24 months |
 | Affordability | R$/m² to buy (bairros with 10+ sales) or rent, switchable. Rent is published for about 30 bairros; the rest are estimated from sale price (a log-log fit on the published ones, leave-one-out error 12% median) | City ITBI records (sales, 24 months); QuintoAndar/Imovelweb rent index (`pipeline/cities/rio/data/rent.csv`) |
-| Schools | One kind at a time, switchable. International: travel time to the nearest of ten. Private: private primary/secondary schools in the bairro and its neighbours per km² lived in. Public: pupil-weighted IDEB, years 1–5 and 6–9, each against the city mean | OpenStreetMap positions of the schools listed in the config; INEP Censo Escolar 2024; INEP IDEB 2023 by school |
+| Schools | One kind at a time, switchable. International: travel time to the nearest of ten. Private: private primary/secondary schools in the bairro and its neighbours per km² lived in. Public: pupil-weighted IDEB, years 1–5 and 6–9, each against the city mean. A school counts for the bairro its position is in | OpenStreetMap positions of the schools listed in the config; INEP Censo Escolar 2024; INEP IDEB 2023 by school; the city's municipal schools layer and address locator (positions) |
 | Beach & green | Travel time to the nearest ocean beach; share of the footprint plus 500 m that is public green space | OpenStreetMap (beaches listed in the config) |
 | Convenience | log(1 + weighted amenities per km² of footprint); travel time to Carioca | OpenStreetMap |
 | Heat & hazards | Median summer land surface temperature where people live; share of residents in high (1) or medium (½) flood and landslide risk areas | Landsat 8/9 (Planetary Computer); CPRM flood susceptibility (2017); GeoRio landslide susceptibility |
 
 Travel times come from r5py on OpenStreetMap, the city's bus and BRT GTFS and the approximate rail feed, from
 resident-weighted origins in each bairro: public transport or walking leaving 13:00 on a weekday, or free-flow car.
+
+"Rule out" hides bairros above a limit:
+- **Price:** sale price or rent, as one slider that follows the buy/rent switch.
+- **Shootings nearby:** shootings a year within 500 m of where people live.
+- **Favela residents:** the share living in census tracts that IBGE (2022) classes as favelas and urban communities, down to none.
+- **Time to Centro.**
+
+**Schools** work as in London: a selected bairro shows its schools and those of the bairros next door as dots
+(private, public, international), so you can see how far the nearest good ones are. Its card lists them by kind,
+the bairro's own first and the ones next door folded below (public schools by IDEB), and each school opens a card of
+its own with its years, IDEB for public schools, its address and a Google Maps link. Search finds them too. The school census has addresses but no
+coordinates, so `cities.rio.school_points` places them:
+- **Municipal schools:** exact positions from the city's own schools layer, matched on the designation that starts
+  each census name.
+- **Other schools:** the city's address locator. A house-number match is kept within 1.5 km of the census bairro,
+  since the census often names a neighbouring or older, bigger bairro ("Jacarepaguá" for a school in Taquara). A
+  street-only match is kept only inside the census bairro, and its card says the position is approximate.
+- **Where a school counts:** for the bairro its position is in, in the card and in the Schools factor alike.
+- **Coverage:** 87% of the 2,558 listed schools are placed. The rest stay in the card list, ringed, and open a map
+  search. Answers are cached in `data/rio/raw/geocode/`.
 
 **Web app** (`web/`): Vite, TypeScript and MapLibre GL on the OpenFreeMap basemap. No server and no API keys.
 
@@ -155,7 +175,8 @@ Rio:
   the 21 bairros where most residents live in favela tracts; Shootings covers them. Militia areas see fewer shootings
   than their control would suggest.
 - Big bairros (Barra, Jacarepaguá, Campo Grande, Guaratiba) are averaged as one area, and favelas inside formal bairros
-  disappear into the average.
+  disappear into the average. Ruling out bairros by favela share works per bairro, so a bairro with few favela
+  residents can still border a large favela.
 - Rents are only published for about 30 bairros, from a commercial index's lists. The rest are estimated from sale
   prices: too low where flats are small or let short-term (Centro, Santa Teresa), too high where they're big (Lagoa).
 - Metrô, SuperVia and VLT times come from an approximate timetable; car times ignore traffic. Ferries aren't routed,

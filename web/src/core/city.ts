@@ -106,6 +106,8 @@ export interface LimitDef {
   steps: number[];
   format(v: number): string;
   value(area: Area, state: State): number | null;
+  /** shown and applied only while this holds, e.g. a sale-price limit while buying and a rent limit while renting */
+  when?(state: State): boolean;
 }
 
 export interface ToggleDef {
@@ -145,7 +147,7 @@ export interface PoiPlugin {
   idsForArea(area: Area): string[];
   tooltip(props: Record<string, unknown>): { name: string; sub: string };
   /** section at the bottom of an area's card (London: its schools) */
-  areaSection?(area: Area, ctx: PoiContext): HTMLElement | null;
+  areaSection?(area: Area, ctx: PoiContext, state: State): HTMLElement | null;
   /** render the point's own card into root; false if it can't (missing data) */
   renderCard(root: HTMLElement, id: string, ctx: PoiContext): Promise<boolean>;
   /** element marking the "peek" height of the card on phones */

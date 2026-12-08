@@ -1,12 +1,16 @@
 import type { CityConfig } from "../../core/city";
 import { num } from "../../core/format";
 import type { Area } from "../../core/types";
-import { METRICS, fmtM2, minutesTo, priceOf, travelOf } from "./metrics";
-import { intlSchools } from "./poi";
+import { METRICS, favelaPct, fmtM2, minutesTo, priceOf, tenureOf, travelOf } from "./metrics";
+import { schools } from "./poi";
 
 const BUY_STEPS = [3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 12000, 14000, 17000, 20000];
 const RENT_STEPS = [20, 25, 30, 35, 40, 50, 60, 70, 80, 100];
 const CENTRE_STEPS = [20, 25, 30, 40, 50, 60, 75, 90];
+// shootings a year within 500 m of the average home
+const SHOOTING_STEPS = [0.5, 1, 2, 3, 5, 10];
+// % of residents living in favelas; 0 rules out every bairro with any
+const FAVELA_STEPS = [0, 5, 10, 15, 20, 30, 50];
 
 // planning zones of the city (from AP / RP), in the app's own neutral colours
 const ZONES = [
@@ -62,6 +66,7 @@ export const rio: CityConfig = {
       default: "intl",
     },
   ],
+  // one price slider that follows "Homes to"; each keeps its own value for when you switch back
   limits: [
     {
       key: "maxBuy",
@@ -70,6 +75,7 @@ export const rio: CityConfig = {
       steps: BUY_STEPS,
       format: (v) => fmtM2(v, "buy"),
       value: (a) => priceOf(a, "buy"),
+      when: (s) => tenureOf(s) === "buy",
     },
     {
       key: "maxRent",
@@ -79,6 +85,23 @@ export const rio: CityConfig = {
       format: (v) => fmtM2(v, "rent"),
       // bairros without a rent figure stay in
       value: (a) => priceOf(a, "rent"),
+      when: (s) => tenureOf(s) === "rent",
+    },
+    {
+      key: "maxShootings",
+      label: "Shootings nearby up to",
+      hashKey: "ms",
+      steps: SHOOTING_STEPS,
+      format: (v) => `${v} a year`,
+      value: (a) => num(a.shootings_per_year),
+    },
+    {
+      key: "maxFavela",
+      label: "Favela residents up to",
+      hashKey: "mf",
+      steps: FAVELA_STEPS,
+      format: (v) => (v === 0 ? "None" : `${v}%`),
+      value: favelaPct,
     },
     {
       key: "maxCentre",
@@ -120,13 +143,15 @@ export const rio: CityConfig = {
     noneShown: "Switch on at least one zone to see bairros.",
   },
   searchBoost: { Bairro: 8, Town: 5, Area: 5, Neighbourhood: 4, Village: 3, School: 2, Hamlet: 1 },
-  search: { placeholder: "Bairro, place or school", tryHint: "a bairro, place or international school" },
+  search: { placeholder: "Bairro, place or school", tryHint: "a bairro, place or school" },
   areaChips: (a: Area) => [{ label: String(a.zona), colour: zoneColour(a.zona) }],
   areaTicks: (a: Area) => [zoneColour(a.zona)],
   areaSubtitle: (a: Area) => {
     const pop = num(a.pop);
-    return [a.zona, pop != null ? `${Math.round(pop / 1000)}k residents` : null].filter(Boolean).join(" · ");
+    const favela = favelaPct(a);
+    const people = pop != null ? `${Math.round(pop / 1000)}k residents${favela ? `, ${favela < 1 ? "under 1" : Math.round(favela)}% in favelas` : ""}` : null;
+    return [a.zona, people].filter(Boolean).join(" · ");
   },
   lines: { file: "lines.geojson", label: "Show Metrô, train, VLT and BRT", property: "mode" },
-  poi: intlSchools,
+  poi: schools,
 };

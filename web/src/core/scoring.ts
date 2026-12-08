@@ -60,11 +60,11 @@ export function weightedScore(pct: Record<string, number>, weights: Record<strin
   return wsum > 0 ? sum / wsum : null;
 }
 
-/** Within every limit that is set (an area with no value for a limit isn't ruled out by it). */
+/** Within every limit that is set and applies (an area with no value for a limit isn't ruled out by it). */
 export function passesFilters(a: Area, state: State, city: Pick<CityConfig, "limits">): boolean {
   for (const l of city.limits) {
     const max = state.limits[l.key];
-    if (max == null) continue;
+    if (max == null || (l.when && !l.when(state))) continue;
     const v = l.value(a, state);
     if (v != null && v > max) return false;
   }

@@ -88,7 +88,7 @@ def main() -> None:
     foot["footprint_km2"] = foot.area / 1e6
 
     per = setores.groupby("id").agg(pop=("pop", "sum"))
-    per["favela_share"] = setores[setores["favela"]].groupby("id")["pop"].sum().reindex(per.index, fill_value=0) / per["pop"].clip(lower=1)
+    per["favela_share"] = (setores[setores["favela"]].groupby("id")["pop"].sum().reindex(per.index, fill_value=0) / per["pop"].clip(lower=1)).round(3)
     units = units.merge(per, left_on="id", right_index=True).merge(foot[["id", "footprint_km2"]], on="id", how="left")
 
     # Label point: inside the lived-in part where there is one, so it sits over streets, not forest.

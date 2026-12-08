@@ -37,6 +37,8 @@ def clean(v, digits: int = 4):
         return bool(v)
     if isinstance(v, (np.integer,)):
         return int(v)
+    if isinstance(v, np.ndarray):  # a list column read back from parquet
+        return [clean(x, digits) for x in v.tolist()]
     if isinstance(v, (float, np.floating)):
         return None if not np.isfinite(v) else round(float(v), digits)
     if v is None or (not isinstance(v, (str, list, dict)) and pd.isna(v)):
