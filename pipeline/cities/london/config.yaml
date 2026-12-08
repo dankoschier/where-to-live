@@ -19,6 +19,7 @@ steps:
   - cities.london.metrics.character
   - cities.london.metrics.commute
   - homemap.metrics.groups
+  - cities.london.developers
   - cities.london.new_homes
   - homemap.export
   - cities.london.extras
@@ -120,6 +121,21 @@ crime:
 
 housing:
   months: 24
+
+developers:                            # who built or lets a block, from their own sites (see cities/london/developers.py)
+  - {company: Berkeley Group, kind: developer, sitemap: "https://www.berkeleygroup.co.uk/sitemaps/sitemap-developments",
+     pages: "/developments/london/[^/]+/[^/]+/?$", brands: [St George, St James, St William, St Edward, St Joseph, Berkeley Homes]}
+  - {company: Ballymore, kind: developer, sitemap: "https://www.ballymoregroup.com/__sitemap__/en.xml", pages: "/project/(?!archive)[^/]+/?$"}
+  - {company: Get Living, kind: landlord, sitemap: "https://www.getliving.com/page-sitemap.xml", name: slug,
+     pages: "/our-neighbourhoods/(?!london/|future-developments/|birmingham/|manchester/|surrey/|maidenhead/)[^/]+/?$"}
+  - {company: Quintain Living, kind: landlord, sitemap: "https://www.quintainliving.com/sitemap.xml",
+     pages: "/development/[^/]+/[^/]+/[^/]+$", group: "/development/([^/]+/[^/]+)/"}
+  - {company: Grainger, kind: landlord, sitemap: "https://www.graingerplc.co.uk/sitemap.xml", pages: "/developments/[^/]+$"}
+  - {company: Greystar, kind: landlord, sitemap: "https://www.greystar.com/sitemap-pdp.xml", pages: "^(?!.*/(chapter|fizzy)-).*-london-uk/p_\\d+"}
+  - {company: Essential Living, kind: landlord, sitemap: "https://www.essentialliving.co.uk/sitemap.xml", pages: "/developments/[^/]+$"}
+  - {company: Fizzy Living, kind: landlord, sitemap: "https://www.fizzyliving.com/sitemap.xml", pages: "/locations/[^/]+/?$", name: slug, prefix: "Fizzy "}
+  - {company: Uncle, kind: landlord, sitemap: "https://www.uncle.co.uk/sitemap.xml", name: slug, prefix: "Uncle ",
+     pages: "uncle.co.uk/(acton|colindale|deptford|elephant-castle|new-cross|southall|stockwell|wembley)/?$"}
 
 new_homes:                             # new-build blocks of flats on the map (not scored)
   since: 2015                          # finished in or after this year

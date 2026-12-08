@@ -6,7 +6,8 @@ import type { MapTheme } from "../../core/theme";
 import { externalIcon } from "./schools";
 
 /**
- * New-build blocks of flats (50+ homes, finished since 2015) from the GLA's Planning London Datahub:
+ * New-build blocks of flats (50+ homes, finished since 2015) from the GLA's Planning London Datahub, named after the
+ * developer or landlord where their own sites list them (plus those sites' developments the records miss):
  * squares on the map, a list in a station's card, their own card, and search results. Never scored.
  * Filled squares are built to rent (one landlord lets every flat), where planning records say so; outlined ones are
  * all the others, which older records can't tell apart.
@@ -16,18 +17,19 @@ import { externalIcon } from "./schools";
 interface Home {
   id: string;
   name: string;
-  year: number;
-  homes: number;
+  /** null for a development known only from its company's site */
+  year: number | null;
+  homes: number | null;
   btr: boolean;
+  /** the brand that built it or lets it ("St George", "Get Living") */
+  developer: string | null;
+  dev_kind: "developer" | "landlord" | null;
 }
 
 /** new_homes_details.json, loaded when a card first opens */
-interface HomeDetail {
-  name: string;
+interface HomeDetail extends Omit<Home, "id"> {
   address: string | null;
   borough: string | null;
-  year: number;
-  homes: number;
   /** homes let at market rent (only newer planning records say) */
   rent: number;
   affordable: number;
@@ -38,6 +40,12 @@ interface HomeDetail {
   /** borough planning reference */
   ref: string | null;
   url: string | null;
+  /** the group behind the brand ("Berkeley Group"), the development's name there, and its page */
+  company: string | null;
+  dev_name: string | null;
+  dev_url: string | null;
+  /** the planning record's own name, when the landlord's building name replaces it */
+  planning_name: string | null;
   lon: number;
   lat: number;
 }
@@ -56,6 +64,17 @@ function loadDetails(url: string) {
 
 const kindOf = (btr: boolean) => (btr ? "Built to rent" : "New build");
 const homesText = (n: number) => `${fmtInt(n)} homes`;
+
+/** "Let by Get Living", "Built by St George", or just the kind */
+function byline(h: Pick<Home, "btr" | "developer" | "dev_kind">): string {
+  if (!h.developer) return kindOf(h.btr);
+  if (h.dev_kind === "landlord") return `Let by ${h.developer}`;
+  return h.btr ? `Built to rent by ${h.developer}` : `Built by ${h.developer}`;
+}
+
+/** The list and search line: who, when, how many. */
+const describe = (h: Pick<Home, "btr" | "developer" | "dev_kind" | "year" | "homes">) =>
+  [byline(h), h.year != null ? `finished ${h.year}` : null, h.homes != null ? homesText(h.homes) : null].filter(Boolean).join(", ");
 
 /** "Studios to 3 bedrooms", "1 to 2 bedrooms", "2 bedrooms" */
 function bedsText(beds: [number, number] | null): string | null {
@@ -111,14 +130,14 @@ export const newHomesPlugin: PoiPlugin = {
   },
 
   tooltip(p) {
-    return { name: String(p.name), sub: `${kindOf(Boolean(p.btr))}, ${p.year}, ${homesText(Number(p.homes))}` };
+    return { name: String(p.name), sub: describe(p as unknown as Home) };
   },
 
   areaSection(area, ctx) {
     const list = this.idsForArea(area)
       .map((id) => homes.get(id))
       .filter((x): x is Home => !!x)
-      .sort((a, b) => Number(b.btr) - Number(a.btr) || b.year - a.year || b.homes - a.homes);
+      .sort((a, b) => Number(b.btr) - Number(a.btr) || Number(!!b.developer) - Number(!!a.developer) || (b.year ?? 0) - (a.year ?? 0) || (b.homes ?? 0) - (a.homes ?? 0));
     if (!list.length) return null;
     const ul = el("ul", { class: "schools" });
     for (const h of list) {
@@ -126,7 +145,7 @@ export const newHomesPlugin: PoiPlugin = {
         "button",
         { type: "button", class: "school-link" },
         mark(h.btr),
-        el("span", {}, el("span", { class: "school-name", text: h.name }), el("span", { class: "school-meta", text: `${kindOf(h.btr)}, finished ${h.year}, ${homesText(h.homes)}` })),
+        el("span", {}, el("span", { class: "school-name", text: h.name }), el("span", { class: "school-meta", text: describe(h) })),
       );
       open.addEventListener("click", () => ctx.openPoi(h.id));
       ul.append(el("li", {}, open));
@@ -143,7 +162,10 @@ export const newHomesPlugin: PoiPlugin = {
         el("span", {}, mark(false), "Other new build"),
       ),
       ul,
-      el("p", { class: "school-note", text: "Blocks of 50 or more flats finished since 2015, from London's planning records. Only newer records say which are built to rent. They don't change the score." }),
+      el("p", {
+        class: "school-note",
+        text: "Blocks of 50 or more flats finished since 2015, from London's planning records, named where a developer or rental landlord lists them on its site. They don't change the score.",
+      }),
     );
   },
 
@@ -159,18 +181,30 @@ export const newHomesPlugin: PoiPlugin = {
       nodes.push(back);
     }
 
-    const facts = [kindOf(d.btr), `Finished ${d.year}`, homesText(d.homes), bedsText(d.beds)].filter((x): x is string => !!x);
+    const facts = [
+      kindOf(d.btr),
+      d.developer ? (d.dev_kind === "landlord" ? `Let by ${d.developer}` : `By ${d.developer}`) : null,
+      d.year != null ? `Finished ${d.year}` : null,
+      d.homes != null ? homesText(d.homes) : null,
+      bedsText(d.beds),
+    ].filter((x): x is string => !!x);
 
+    const group = d.company && d.company !== d.developer ? ` (${d.company})` : "";
     const about: string[] = [];
-    if (d.btr) {
+    if (d.developer && d.dev_kind === "landlord") {
+      about.push(`${d.developer}${group} owns the building and lets the flats directly. Its site lists what's free now.`);
+    } else if (d.developer && !d.btr) {
+      about.push(`Built by ${d.developer}${group} and sold flat by flat. Many owners let theirs, through the usual agents; the developer's site may still have flats for sale.`);
+    } else if (d.btr) {
       about.push(
-        d.rent
+        d.rent && d.homes
           ? `${fmtInt(d.rent)} of the ${fmtInt(d.homes)} homes are let at market rent by the building's landlord, usually with a lettings office on site.`
           : "Built to rent: the building's landlord lets the flats directly, usually with a lettings office on site.",
       );
     } else {
       about.push("Planning records don't mark this block as built to rent; older records rarely do. Its flats may be let by one landlord or by their owners, through the usual agents.");
     }
+    if (d.year == null) about.push(`Known from ${d.developer ?? "the company"}'s own site, which doesn't say when it was finished or how many homes it has; it may still be being built.`);
     if (d.affordable) about.push(`${fmtInt(d.affordable)} are affordable homes (social rent, shared ownership and similar), which have their own waiting lists.`);
 
     const areas = ctx.areasAt(d.lon, d.lat);
@@ -196,6 +230,7 @@ export const newHomesPlugin: PoiPlugin = {
     const links = el(
       "div",
       { class: "school-links" },
+      d.dev_url ? link(d.dev_url, `${d.developer ?? "Developer"}'s page`) : null,
       link(`https://www.google.com/search?q=${encodeURIComponent(`${where} flats to rent`)}`, "Search for flats to rent"),
       link(`https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lon}`, "Google Maps"),
       d.url ? link(d.url, "Planning application") : null,
@@ -210,7 +245,7 @@ export const newHomesPlugin: PoiPlugin = {
         "section",
         { class: "school-section" },
         el("h3", { text: "Where" }),
-        el("p", { text: [d.address, d.borough].filter(Boolean).join(", ") || "Address not recorded" }),
+        el("p", { text: [d.address, d.borough].filter(Boolean).join(", ") || "Shown where its company's site places it" }),
       ),
       el("section", { class: "school-section" }, el("h3", { text: `Stations within a ${walk}-minute walk` }), stations),
       planning
@@ -218,6 +253,7 @@ export const newHomesPlugin: PoiPlugin = {
             "section",
             { class: "school-section" },
             el("h3", { text: "What was approved" }),
+            d.planning_name ? el("p", { class: "school-note", text: `Planning records call it “${d.planning_name}”.` }) : null,
             el("p", { class: "school-note", text: planning }),
             d.ref ? el("p", { class: "school-note", text: `Planning reference ${d.ref}${d.borough ? `, ${d.borough}` : ""}.` }) : null,
           )
@@ -230,11 +266,11 @@ export const newHomesPlugin: PoiPlugin = {
   },
 
   searchItems(_group, rows): SearchItem[] {
-    // [name, kind, lon, lat, id, year, homes, btr]
-    return rows.map(([name, , lon, lat, id, year, n, btr]) =>
+    // [name, kind, lon, lat, id, year, homes, btr, developer, dev_kind]
+    return rows.map(([name, , lon, lat, id, year, homes, btr, developer, dev_kind]) =>
       searchItem("New homes", String(name), Number(lon), Number(lat), 0, {
         poiId: String(id),
-        detail: `${kindOf(Boolean(btr))}, finished ${year}, ${homesText(Number(n))}`,
+        detail: describe({ btr: Boolean(btr), developer: developer as string | null, dev_kind: dev_kind as Home["dev_kind"], year: year as number | null, homes: homes as number | null }),
       }),
     );
   },

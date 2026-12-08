@@ -37,3 +37,24 @@ def test_amendments_of_one_building_merge_but_neighbours_stay():
     out = merge_duplicates(g)
     assert sorted(out.pld_id) == ["a", "c"]
     assert out.set_index("pld_id").btr["a"]  # inherits the amendment's flag
+
+
+def test_developers_name_matching_records_and_add_the_rest():
+    from cities.london.new_homes import attach_developers
+
+    recs = pd.DataFrame({
+        "pld_id": ["k1", "k2", "x"], "name": ["Kidbrooke Village Phase 4", "Block B", "Other"],
+        "description": ["", "Phase 5 of Kidbrooke Village", ""], "btr": [False, False, False], "homes": [300, 200, 80],
+    })
+    g = gpd.GeoDataFrame(recs, geometry=gpd.points_from_xy([0, 400, 5000], [0, 0, 0]), crs="EPSG:27700")
+    to_ll = lambda x, y: gpd.GeoSeries(gpd.points_from_xy([x], [y]), crs="EPSG:27700").to_crs(4326).iloc[0]  # noqa: E731
+    k, far, near = to_ll(200, 0), to_ll(20000, 0), to_ll(5050, 0)
+    devs = pd.DataFrame({
+        "company": ["Berkeley Group", "Get Living", "Get Living"], "brand": ["Berkeley Homes", "Get Living", "Get Living"],
+        "kind": ["developer", "landlord", "landlord"], "name": ["Kidbrooke Village", "Somewhere Far", "Next Door"],
+        "url": ["https://a", "https://b", "https://c"], "lon": [k.x, far.x, near.x], "lat": [k.y, far.y, near.y],
+    })
+    out = attach_developers(g, devs).set_index("pld_id")
+    assert out.loc[["k1", "k2"], "developer"].tolist() == ["Berkeley Homes", "Berkeley Homes"]
+    assert out.loc["x", "developer"] == "Get Living" and out.loc["x", "btr"]  # the nearest record, now built to rent
+    assert out.loc["dev-get-living-somewhere-far", "btr"]  # no record near: a point of its own

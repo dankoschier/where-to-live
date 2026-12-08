@@ -73,7 +73,8 @@ The app is a small framework with one folder per city:
 | `homemap.catchments` | Runs a multi-source Dijkstra search from the station point and its entrances, 15 min × 80 m/min = 1.2 km along streets. The reached streets (partial edges included) are buffered by 40 m, merged and simplified. |
 | `cities.london.metrics.*`, `homemap.metrics.amenities` | Compute the per-catchment measures below. |
 | `homemap.metrics.groups` | Combines measures into the app's factors (config `groups`): each measure's percentile among the stations, averaged. |
-| `cities.london.new_homes` | New-build blocks of flats from the GLA's Planning London Datahub (config `new_homes`): see below. They are shown, never scored. |
+| `cities.london.developers` | Reads the London developments that developers and rental landlords list on their own sites (config `developers`): see below. |
+| `cities.london.new_homes` | New-build blocks of flats from the GLA's Planning London Datahub (config `new_homes`), named after those companies: see below. They are shown, never scored. |
 | `homemap.export` | Writes `areas.geojson` and `meta.json` to `web/public/data/london`. |
 | `cities.london.extras` | Writes the rail lines and the schools layer. |
 | `homemap.search` | Builds the search index: OpenStreetMap place names, plus London's postcode districts and sectors (Code-Point Open), all state schools and the new-build blocks. |
@@ -176,6 +177,16 @@ guest API its own map uses (one request, cached in `data/london/raw/pld`):
 - **One per building:** amendments and re-permissions of one scheme sit at the same spot, so records within 60 m with
   about the same number of homes are merged, keeping the newest. Records placed at the grid's origin move to their
   postcode.
+- **Who built or lets it:** `cities.london.developers` reads the site index of each company in the config (Berkeley
+  Group and its brands, Ballymore, Get Living, Quintain Living, Grainger, Greystar, Essential Living, Fizzy, Uncle).
+  It respects robots.txt, waits between pages and caches them in `data/london/raw/developers`. From each development
+  page it takes a name and a position: coordinates if the page has them, else its most frequent valid London postcode.
+  A position that recurs on most of a company's pages (a footer office, one pin for a whole estate) is ignored.
+- **Matching:** a development names the records within 700 m that use its name, or else the nearest record within
+  150 m; a bare street name matches by distance only. A landlord's block counts as built to rent and shows the
+  building's name. Developments no record matches (some still being built, like London Dock) get a square of their
+  own, without a year or size. Barratt London, Mount Anvil and Folio aren't included: their pages give no address
+  that can be read, or the site didn't answer.
 
 ## Caveats
 

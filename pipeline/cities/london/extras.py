@@ -34,12 +34,16 @@ def postcode_areas(london) -> gpd.GeoDataFrame:
 
 def search_groups(london) -> dict:
     """Postcode districts and sectors, every London state school (with URN, phase and Ofsted label),
-    and the new-build blocks on the map (with id, year finished, homes and whether built to rent)."""
+    and the new-build blocks on the map (with id, year finished, homes, whether built to rent and who built or lets it)."""
     pcs = postcode_areas(london)
     schools = gpd.read_parquet(INTERIM / "schools.parquet").to_crs(WGS84)
     homes = gpd.read_parquet(INTERIM / "new_homes.parquet").to_crs(WGS84)
     return {
-        "homes": [[r.name, "New homes", *xy(r.geometry), r.id, int(r.year), int(r.homes), bool(r.btr)] for r in homes.itertuples()],
+        "homes": [
+            [r.name, "New homes", *xy(r.geometry), r.id, None if pd.isna(r.year) else int(r.year), None if pd.isna(r.homes) else int(r.homes),
+             bool(r.btr), r.developer if isinstance(r.developer, str) else None, r.dev_kind if isinstance(r.dev_kind, str) else None]
+            for r in homes.itertuples()
+        ],
         "postcodes": [[r.name, r.kind, *xy(r.geometry)] for r in pcs.itertuples()],
         "schools": [
             [r.name, "School", *xy(r.geometry), str(r.urn), text(r.phase), text(r.ofsted)]

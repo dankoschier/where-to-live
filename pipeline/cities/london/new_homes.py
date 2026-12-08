@@ -229,6 +229,91 @@ def merge_duplicates(g: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     return g.loc[kept].reset_index(drop=True)
 
 
+# words too common in development names to tie one to a planning record
+STOP = set("""london the and park parks gardens garden square place house village wharf quarter yard riverside phase west east
+north south central court tower towers point road street lane apartments homes living collection residences new city green
+gate view building plaza quay dock docks works mills reach walk row hill heights exchange estate centre side upper lower""".split())
+NEAR_M = 150
+NAMED_M = 700
+NAMED_MAX = 8
+
+
+STREET_WORDS = {"road", "street", "lane", "avenue", "way", "drive", "grove", "terrace", "crescent", "hill", "rise", "parade"}
+
+
+def words(s: str) -> list[str]:
+    return re.sub(r"[^a-z0-9 ]+", " ", s.lower().replace("'", "").replace("’", "")).split()
+
+
+def attach_developers(g: gpd.GeoDataFrame, devs: pd.DataFrame) -> gpd.GeoDataFrame:
+    """Name the planning records each company's development covers; developments that match none become points.
+
+    A development matches the records within 700 m that use its name (Kidbrooke Village: every phase that says so;
+    Royal Arsenal Riverside: also "Royal Arsenal", its name without generic last words), up to eight, or else the
+    nearest record within 150 m. A one-word name ("Canvas Wembley" without "Canvas") is too likely a place, so it
+    only matches by distance. A landlord's match is built to rent. A record two developments claim goes to the nearer.
+    """
+    for col in ("developer", "dev_kind", "company", "dev_name", "dev_url", "planning_name"):
+        g[col] = None
+    if devs.empty:
+        return g
+    d = gpd.GeoDataFrame(devs, geometry=gpd.points_from_xy(devs.lon, devs.lat), crs=WGS84).to_crs(CRS)
+    text = (g["name"].fillna("") + " " + g["description"].fillna("")).map(lambda t: f" {' '.join(words(t))} ")
+    claim: dict[int, tuple[float, int]] = {}
+    wanted: dict[int, list[int]] = {}
+    unmatched = []
+    for j, dev in d.iterrows():
+        dist = g.distance(dev.geometry)
+        full = words(dev["name"])
+        core = list(full)
+        while core and core[-1] in STOP:
+            core.pop()
+        phrases = {" ".join(x) for x in (full, core) if len(x) >= 2}
+        if full and full[-1] in STREET_WORDS and not full[0].isdigit():
+            phrases = set()  # a bare street name ("City Road") would claim every block on the street
+        named = dist.index[(dist < NAMED_M) & text.map(lambda t: any(f" {p} " in t for p in phrases))] if phrases else []
+        if 0 < len(named) <= NAMED_MAX:
+            hits = list(named)
+        elif dist.min() < NEAR_M:
+            hits = [dist.idxmin()]
+        else:
+            unmatched.append(j)
+            continue
+        wanted[j] = hits
+        for i in hits:
+            if i not in claim or dist[i] < claim[i][0]:
+                claim[i] = (dist[i], j)
+    # a development that lost every record it wanted to a nearer one stays on the map, unless that one is its own company's
+    winners = {j for _, j in claim.values()}
+    for j, hits in wanted.items():
+        if j not in winners and d.loc[claim[hits[0]][1], "company"] != d.loc[j, "company"]:
+            unmatched.append(j)
+    for i, (_, j) in claim.items():
+        dev = d.loc[j]
+        g.loc[i, ["developer", "dev_kind", "company", "dev_name", "dev_url"]] = [dev["brand"], dev["kind"], dev["company"], dev["name"], dev["url"]]
+        if dev["kind"] == "landlord":
+            g.loc[i, "btr"] = True
+            # renters look for the building's own name ("Landsby West", not "Quintain masterplan")
+            g.loc[i, "planning_name"] = g.loc[i, "name"]
+            g.loc[i, "name"] = dev["name"]
+    extra = d.loc[unmatched]
+    if len(extra):
+        add = gpd.GeoDataFrame(
+            {
+                "pld_id": "dev-" + (extra["company"] + "-" + extra["name"]).str.lower().str.replace(r"[^a-z0-9]+", "-", regex=True),
+                "name": extra["name"], "street": None, "postcode": None, "borough": None, "ref": None, "url": None,
+                "homes": pd.NA, "rent": 0, "affordable": 0, "btr": extra["kind"] == "landlord", "beds_min": None, "beds_max": None,
+                "description": "", "completed": pd.NaT, "developer": extra["brand"], "dev_kind": extra["kind"], "company": extra["company"],
+                "dev_name": extra["name"], "dev_url": extra["url"],
+            },
+            geometry=extra.geometry.values, crs=CRS,
+        )
+        g = pd.concat([g, add], ignore_index=True)
+    L.info("%d named developments: %d planning records named, %d developments added as their own points",
+           len(d), len(claim), len(unmatched))
+    return g
+
+
 def short_ids(g: gpd.GeoDataFrame) -> pd.Series:
     """Stable short ids for URLs and search: the Datahub id, compacted."""
     return g.pld_id.str.replace(r"[^A-Za-z0-9]+", "", regex=True).str.lower()
@@ -241,24 +326,28 @@ def main():
     df = select(df, cfg["since"])
     g = gpd.GeoDataFrame(df, geometry=gpd.points_from_xy(df.lon, df.lat), crs=WGS84).to_crs(CRS)
     g = merge_duplicates(g)
-    g["id"] = short_ids(g)
-    assert g["id"].is_unique
-    g["year"] = g.completed.dt.year.astype(int)
     L.info("%d new-build schemes of %d+ homes finished since %d (%d built to rent), from %d Datahub records",
            len(g), cfg["min_homes"], cfg["since"], g.btr.sum(), len(raw))
+    devs_path = INTERIM / "developers.parquet"
+    g = attach_developers(g, pd.read_parquet(devs_path) if devs_path.exists() else pd.DataFrame())
+    g = g.drop_duplicates(subset="pld_id").reset_index(drop=True)
+    g["id"] = short_ids(g)
+    assert g["id"].is_unique
+    g["year"] = g.completed.dt.year.astype("Int64")
+    g["homes"] = pd.to_numeric(g["homes"], errors="coerce").astype("Int64")
 
     areas = load_areas()
     hits = points_in_areas(g[["id", "geometry"]], areas).rename(columns={"id_left": "home", "id_right": "id"})
     per_area = hits.groupby("id")["home"].apply(sorted).rename("home_ids").reset_index()
     out = areas[["id"]].merge(per_area, on="id", how="left")
     out["home_ids"] = out["home_ids"].apply(lambda v: v if isinstance(v, list) else [])
-    period = f"finished {cfg['since']}–{g.year.max()}, {cfg['min_homes']}+ homes"
-    save_metric(out, "new_homes", "GLA Planning London Datahub", period)
+    period = f"finished {cfg['since']}–{g.year.max()}, {cfg['min_homes']}+ homes; developers' and landlords' own sites"
+    save_metric(out, "new_homes", "GLA Planning London Datahub; developer and landlord websites", period)
 
     used = g[g["id"].isin(hits["home"])]
     used.to_parquet(INTERIM / "new_homes.parquet")
     L.info("%d schemes within some station's walk", len(used))
-    points = used[["id", "name", "year", "homes", "btr", "geometry"]]
+    points = used[["id", "name", "year", "homes", "btr", "developer", "dev_kind", "geometry"]]
     write("new_homes.geojson", to_geojson(points.to_crs(WGS84)))
     ll = used.to_crs(WGS84)
     details = {
@@ -266,8 +355,8 @@ def main():
             "name": r.name,
             "address": ", ".join(x for x in (r.street, r.postcode) if isinstance(x, str) and x) or None,
             "borough": r.borough if isinstance(r.borough, str) else None,
-            "year": int(r.year),
-            "homes": int(r.homes),
+            "year": None if pd.isna(r.year) else int(r.year),
+            "homes": None if pd.isna(r.homes) else int(r.homes),
             "rent": int(r.rent),
             "affordable": int(r.affordable),
             "btr": bool(r.btr),
@@ -275,6 +364,12 @@ def main():
             "description": r.description[:600] or None,
             "ref": r.ref if isinstance(r.ref, str) else None,
             "url": r.url if isinstance(r.url, str) else None,
+            "developer": r.developer if isinstance(r.developer, str) else None,
+            "dev_kind": r.dev_kind if isinstance(r.dev_kind, str) else None,
+            "company": r.company if isinstance(r.company, str) else None,
+            "dev_name": r.dev_name if isinstance(r.dev_name, str) else None,
+            "dev_url": r.dev_url if isinstance(r.dev_url, str) else None,
+            "planning_name": r.planning_name if isinstance(r.planning_name, str) else None,
             "lon": round(r.geometry.x, 5),
             "lat": round(r.geometry.y, 5),
         }
